@@ -1,0 +1,14 @@
+site_name: Proyecto Podcastify
+
+use_directory_urls: false
+
+theme:
+  name: material
+
+nav:
+  - Inicio: index.md
+  - Requisitos: spec.md
+  - Arquitectura: architecture.md
+
+plugins:
+  - search
