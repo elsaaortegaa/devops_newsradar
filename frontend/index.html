@@ -2,235 +2,98 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NEWSRADAR - Dashboard</title>
+    <title>NEWSRADAR | Dashboard</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <style>
-        /* Estilos básicos para la nube de palabras simulada */
-        .word-cloud span { display: inline-block; margin: 4px; padding: 4px 8px; border-radius: 9999px; }
-    </style>
 </head>
-<body class="bg-gray-100 font-sans text-gray-800">
+<body class="bg-slate-50 font-sans antialiased text-slate-900">
 
-    <header class="bg-blue-900 text-white p-4 flex justify-between items-center shadow-md">
-        <div class="flex items-center space-x-2">
-            <i class="fa-solid fa-satellite-dish text-2xl"></i>
-            <h1 class="text-2xl font-bold tracking-wider">NEWSRADAR</h1>
-        </div>
-        <div class="flex items-center space-x-6">
-            <div class="flex items-center space-x-2">
-                <i class="fa-solid fa-globe"></i>
-                <select class="bg-blue-800 text-white border-none rounded p-1 outline-none">
-                    <option value="es">ES</option>
-                    <option value="en">EN</option>
-                </select>
+    <div class="flex min-h-screen">
+        <aside class="w-64 bg-slate-900 text-white flex flex-col shadow-xl">
+            <div class="p-6 flex items-center space-x-3 border-b border-slate-700">
+                <i class="fa-solid fa-radar text-blue-400 text-2xl"></i>
+                <h1 class="text-xl font-bold tracking-tight">NEWSRADAR</h1>
             </div>
-            <div class="flex items-center space-x-2 cursor-pointer">
-                <i class="fa-solid fa-user-circle text-2xl"></i>
-                <span class="hidden md:inline">Juan Pérez</span>
+            <nav class="flex-1 p-4 space-y-2">
+                <a href="#" class="flex items-center space-x-3 p-3 bg-blue-600 rounded-lg font-medium"><i class="fa-solid fa-house"></i> <span>Resumen</span></a>
+                <a href="#alertas" class="flex items-center space-x-3 p-3 text-slate-400 hover:bg-slate-800 rounded-lg transition"><i class="fa-solid fa-bell"></i> <span>Alertas</span></a>
+                <a href="#rss" class="flex items-center space-x-3 p-3 text-slate-400 hover:bg-slate-800 rounded-lg transition"><i class="fa-solid fa-rss"></i> <span>Fuentes RSS</span></a>
+            </nav>
+            <div class="p-4 border-t border-slate-700">
+                <div class="flex items-center space-x-3 p-2">
+                    <div class="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center font-bold">JP</div>
+                    <div class="text-sm">
+                        <p class="font-bold">Juan Pérez</p>
+                        <p class="text-xs text-slate-400">Rol: Gestor</p>
+                    </div>
+                </div>
             </div>
-        </div>
-    </header>
+        </aside>
 
-    <div class="flex flex-col md:flex-row min-h-screen">
-        <nav class="bg-white w-full md:w-64 shadow-lg p-4 space-y-2">
-            <a href="#dashboard" class="block p-3 rounded hover:bg-blue-50 text-blue-800 font-semibold"><i class="fa-solid fa-chart-line w-6"></i> Panel de Mando</a>
-            <a href="#alertas" class="block p-3 rounded hover:bg-blue-50 text-gray-700"><i class="fa-solid fa-bell w-6"></i> Gestión de Alertas</a>
-            <a href="#rss" class="block p-3 rounded hover:bg-blue-50 text-gray-700"><i class="fa-solid fa-rss w-6"></i> Fuentes RSS</a>
-            <a href="#notificaciones" class="block p-3 rounded hover:bg-blue-50 text-gray-700"><i class="fa-solid fa-inbox w-6"></i> Notificaciones</a>
-            <a href="#usuarios" class="block p-3 rounded hover:bg-blue-50 text-gray-700"><i class="fa-solid fa-users w-6"></i> Perfil y Usuarios</a>
-            <a href="#login" class="block p-3 rounded hover:bg-red-50 text-red-600 mt-8 border-t"><i class="fa-solid fa-sign-out-alt w-6"></i> Cerrar Sesión</a>
-        </nav>
+        <main class="flex-1 p-8 overflow-y-auto">
+            <div class="flex justify-between items-center mb-8">
+                <h2 class="text-3xl font-extrabold text-slate-800">Panel de Control</h2>
+                <div class="bg-white px-4 py-2 rounded-lg shadow-sm border text-sm text-slate-500">
+                    <i class="fa-solid fa-calendar mr-2"></i> 06 de Marzo, 2026
+                </div>
+            </div>
 
-        <main class="flex-1 p-6 space-y-8 h-screen overflow-y-auto">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-slate-400 font-bold text-xs uppercase">Fuentes</span>
+                        <i class="fa-solid fa-rss text-blue-500 bg-blue-50 p-2 rounded-lg"></i>
+                    </div>
+                    <p id="stat-fuentes" class="text-4xl font-black text-slate-800">0</p>
+                </div>
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-slate-400 font-bold text-xs uppercase">Alertas Activas</span>
+                        <i class="fa-solid fa-bell text-yellow-500 bg-yellow-50 p-2 rounded-lg"></i>
+                    </div>
+                    <p id="stat-alertas" class="text-4xl font-black text-slate-800">0</p>
+                </div>
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-slate-400 font-bold text-xs uppercase">Noticias Detectadas</span>
+                        <i class="fa-solid fa-newspaper text-green-500 bg-green-50 p-2 rounded-lg"></i>
+                    </div>
+                    <p id="stat-noticias" class="text-4xl font-black text-slate-800">0</p>
+                </div>
+            </div>
 
-            <section id="dashboard" class="space-y-6">
-                <h2 class="text-3xl font-bold border-b pb-2"><i class="fa-solid fa-chart-pie mr-2"></i> Dashboard</h2>
-                
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div class="bg-white p-4 rounded-lg shadow border-l-4 border-blue-500">
-                        <p class="text-gray-500 text-sm font-bold">FUENTES ACTIVAS</p>
-                        <p class="text-3xl font-bold text-blue-900">124</p>
-                    </div>
-                    <div class="bg-white p-4 rounded-lg shadow border-l-4 border-green-500">
-                        <p class="text-gray-500 text-sm font-bold">NOTICIAS PROCESADAS</p>
-                        <p class="text-3xl font-bold text-green-900">12,450</p>
-                    </div>
-                    <div class="bg-white p-4 rounded-lg shadow border-l-4 border-yellow-500">
-                        <p class="text-gray-500 text-sm font-bold">ALERTAS ACTIVAS</p>
-                        <p class="text-3xl font-bold text-yellow-900">18 / 20</p>
-                    </div>
-                    <div class="bg-white p-4 rounded-lg shadow border-l-4 border-purple-500">
-                        <p class="text-gray-500 text-sm font-bold">TOP CATEGORÍA</p>
-                        <p class="text-xl font-bold text-purple-900">Tecnología (4,200)</p>
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <div class="lg:col-span-1 bg-white p-6 rounded-2xl shadow-md border border-slate-100 h-fit">
+                    <h3 class="text-lg font-bold mb-4 flex items-center"><i class="fa-solid fa-plus-circle mr-2 text-blue-600"></i> Nueva Alerta</h3>
+                    <div class="space-y-4">
+                        <input id="input-nombre-alerta" type="text" placeholder="Nombre: Ej. Monitor IA" class="w-full bg-slate-50 border-0 p-3 rounded-xl ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500 outline-none">
+                        <input id="input-keyword" type="text" placeholder="Palabra Clave" class="w-full bg-slate-50 border-0 p-3 rounded-xl ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500 outline-none" onblur="pedirRecomendaciones()">
+                        
+                        <div id="area-sinonimos" class="hidden animate-pulse">
+                            <p class="text-xs font-bold text-blue-600 mb-2">Sugerencias IPTC:</p>
+                            <div id="lista-sinonimos" class="flex flex-wrap gap-2"></div>
+                        </div>
+
+                        <select id="select-iptc" class="w-full bg-slate-50 border-0 p-3 rounded-xl ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500 outline-none">
+                            <option value="Ciencia y tecnología">Ciencia y Tecnología</option>
+                            <option value="Economía">Economía</option>
+                            <option value="Política">Política</option>
+                        </select>
+                        <button onclick="activarAlertaCompleta()" class="w-full bg-slate-900 text-white font-bold py-3 rounded-xl hover:bg-slate-800 transition transform active:scale-95 shadow-lg">Activar Radar</button>
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    <div class="bg-white p-6 rounded-lg shadow">
-                        <h3 class="text-lg font-bold mb-4">Nube de Palabras (Global)</h3>
-                        <div class="word-cloud text-center">
-                            <span class="bg-blue-100 text-blue-800 text-3xl">IA</span>
-                            <span class="bg-green-100 text-green-800 text-xl">Sostenibilidad</span>
-                            <span class="bg-gray-100 text-gray-800 text-sm">Política</span>
-                            <span class="bg-purple-100 text-purple-800 text-2xl">Economía</span>
-                            <span class="bg-red-100 text-red-800 text-lg">Ciberseguridad</span>
-                        </div>
-                    </div>
-                    <div class="bg-white p-6 rounded-lg shadow">
-                        <h3 class="text-lg font-bold mb-4">Nube de Palabras (Por Categoría: Tecnología)</h3>
-                        <div class="word-cloud text-center">
-                            <span class="bg-blue-100 text-blue-800 text-2xl">Chips</span>
-                            <span class="bg-blue-100 text-blue-800 text-xl">Metaverso</span>
-                            <span class="bg-blue-100 text-blue-800 text-3xl">Robótica</span>
-                            <span class="bg-blue-100 text-blue-800 text-sm">Cloud</span>
+                <div class="lg:col-span-2 space-y-4">
+                    <h3 class="text-lg font-bold flex items-center"><i class="fa-solid fa-bolt mr-2 text-yellow-500"></i> Últimas Notificaciones</h3>
+                    <div id="lista-noticias" class="grid gap-4">
+                        <div class="text-center py-12 bg-white rounded-2xl border-2 border-dashed border-slate-200 text-slate-400">
+                            No hay monitorizaciones activas. Define una alerta para empezar.
                         </div>
                     </div>
                 </div>
-            </section>
-
-            <section id="alertas" class="space-y-6 pt-10 border-t-4 border-dashed border-gray-300">
-                <h2 class="text-3xl font-bold border-b pb-2"><i class="fa-solid fa-bell mr-2"></i> Gestión de Alertas</h2>
-                
-                <div class="bg-white p-6 rounded-lg shadow">
-                    <h3 class="text-xl font-bold mb-4">Crear Nueva Alerta</h3>
-                    <form class="space-y-4">
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div>
-                                <label class="block text-sm font-bold mb-1">Nombre de la Alerta</label>
-                                <input type="text" placeholder="Ej: Tendencias Tech 2024" class="w-full border rounded p-2 focus:ring-2 focus:ring-blue-500">
-                            </div>
-                            <div>
-                                <label class="block text-sm font-bold mb-1">Palabra Clave</label>
-                                <input type="text" placeholder="Ej: Inteligencia Artificial" class="w-full border rounded p-2 focus:ring-2 focus:ring-blue-500">
-                            </div>
-                        </div>
-                        <div>
-                            <label class="block text-sm font-bold mb-1">Recomendación de Sinónimos (Aceptados)</label>
-                            <input type="text" placeholder="IA, Machine Learning, Redes Neuronales" class="w-full border rounded p-2 focus:ring-2 focus:ring-blue-500">
-                        </div>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div>
-                                <label class="block text-sm font-bold mb-1">Fuentes/Canales RSS</label>
-                                <select multiple class="w-full border rounded p-2 h-24">
-                                    <option>Todos (Por defecto)</option>
-                                    <option>El País - Tecnología</option>
-                                    <option>TechCrunch</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label class="block text-sm font-bold mb-1">Categoría IPTC (Primer Nivel)</label>
-                                <select class="w-full border rounded p-2">
-                                    <option>Ciencia y Tecnología</option>
-                                    <option>Economía y Finanzas</option>
-                                    <option>Política</option>
-                                </select>
-                            </div>
-                        </div>
-                        <button type="button" class="bg-blue-600 text-white font-bold py-2 px-4 rounded hover:bg-blue-700">Guardar Alerta</button>
-                    </form>
-                </div>
-
-                <div class="bg-white p-6 rounded-lg shadow overflow-x-auto">
-                    <h3 class="text-xl font-bold mb-4">Mis Alertas (2 / 20)</h3>
-                    <table class="min-w-full text-left border-collapse">
-                        <thead>
-                            <tr class="bg-gray-100">
-                                <th class="p-3 border-b">Nombre</th>
-                                <th class="p-3 border-b">Palabra Clave</th>
-                                <th class="p-3 border-b">Categoría</th>
-                                <th class="p-3 border-b">Acciones</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr>
-                                <td class="p-3 border-b">Tendencias Tech 2024</td>
-                                <td class="p-3 border-b">Inteligencia Artificial</td>
-                                <td class="p-3 border-b"><span class="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded">Tecnología</span></td>
-                                <td class="p-3 border-b space-x-2">
-                                    <button class="text-yellow-500 hover:text-yellow-700"><i class="fa-solid fa-pen"></i></button>
-                                    <button class="text-red-500 hover:text-red-700"><i class="fa-solid fa-trash"></i></button>
-                                </td>
-                            </tr>
-                            <tr>
-                                <td class="p-3 border-b">Crisis Energética Europa</td>
-                                <td class="p-3 border-b">Gas, Petróleo</td>
-                                <td class="p-3 border-b"><span class="bg-purple-100 text-purple-800 text-xs px-2 py-1 rounded">Economía</span></td>
-                                <td class="p-3 border-b space-x-2">
-                                    <button class="text-yellow-500 hover:text-yellow-700"><i class="fa-solid fa-pen"></i></button>
-                                    <button class="text-red-500 hover:text-red-700"><i class="fa-solid fa-trash"></i></button>
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </section>
-
-            <section id="notificaciones" class="space-y-6 pt-10 border-t-4 border-dashed border-gray-300">
-                <h2 class="text-3xl font-bold border-b pb-2"><i class="fa-solid fa-inbox mr-2"></i> Buzón de Notificaciones</h2>
-                
-                <div class="space-y-4">
-                    <div class="bg-white p-4 rounded-lg shadow border-l-4 border-blue-500">
-                        <div class="flex justify-between items-start mb-2">
-                            <h4 class="font-bold text-lg">Actualización de Alerta: Tendencias Tech 2024</h4>
-                            <span class="text-sm text-gray-500"><i class="fa-regular fa-clock"></i> 25 May 2026, 09:30</span>
-                        </div>
-                        <p class="text-sm text-gray-600 mb-2"><strong>Origen:</strong> TechCrunch | <strong>Título:</strong> Nueva inversión en startups de IA supera records.</p>
-                        <p class="text-gray-700 text-sm italic">"El sector de la inteligencia artificial ha visto un incremento masivo en financiación durante el último trimestre..."</p>
-                    </div>
-                    <div class="bg-white p-4 rounded-lg shadow border-l-4 border-blue-500 opacity-75">
-                        <div class="flex justify-between items-start mb-2">
-                            <h4 class="font-bold text-lg">Actualización de Alerta: Crisis Energética Europa</h4>
-                            <span class="text-sm text-gray-500"><i class="fa-regular fa-clock"></i> 24 May 2026, 18:45</span>
-                        </div>
-                        <p class="text-sm text-gray-600 mb-2"><strong>Origen:</strong> El País | <strong>Título:</strong> Los precios del gas se estabilizan.</p>
-                        <p class="text-gray-700 text-sm italic">"Tras varias semanas de subidas, los mercados europeos muestran una ligera bajada en los precios..."</p>
-                    </div>
-                </div>
-            </section>
-
-            <section id="usuarios" class="space-y-6 pt-10 border-t-4 border-dashed border-gray-300">
-                <h2 class="text-3xl font-bold border-b pb-2"><i class="fa-solid fa-users mr-2"></i> Sistema de Usuarios</h2>
-                
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div class="bg-white p-6 rounded-lg shadow">
-                        <h3 class="text-xl font-bold mb-4">Registro de Nuevo Usuario</h3>
-                        <form class="space-y-4">
-                            <input type="text" placeholder="Nombre" class="w-full border rounded p-2">
-                            <input type="text" placeholder="Apellidos" class="w-full border rounded p-2">
-                            <input type="email" placeholder="Correo Electrónico" class="w-full border rounded p-2">
-                            <input type="text" placeholder="Organización" class="w-full border rounded p-2">
-                            <input type="password" placeholder="Contraseña" class="w-full border rounded p-2">
-                            <button class="w-full bg-green-600 text-white font-bold py-2 rounded">Crear Cuenta</button>
-                        </form>
-                    </div>
-                    
-                    <div class="space-y-6">
-                        <div class="bg-white p-6 rounded-lg shadow">
-                            <h3 class="text-xl font-bold mb-4">Acceso al Sistema (Login)</h3>
-                            <form class="space-y-4">
-                                <input type="email" placeholder="Correo Electrónico" class="w-full border rounded p-2">
-                                <input type="password" placeholder="Contraseña" class="w-full border rounded p-2">
-                                <button class="w-full bg-blue-600 text-white font-bold py-2 rounded">Entrar</button>
-                            </form>
-                        </div>
-
-                        <div class="bg-white p-6 rounded-lg shadow border border-blue-100">
-                            <h3 class="text-xl font-bold mb-4">Mi Perfil</h3>
-                            <p><strong>Nombre:</strong> Juan Pérez</p>
-                            <p><strong>Organización:</strong> Universidad Carlos III</p>
-                            <p><strong>Rol:</strong> Gestor de Newsradar</p>
-                            <button class="mt-4 border border-blue-600 text-blue-600 font-bold py-1 px-4 rounded hover:bg-blue-50">Editar Datos</button>
-                        </div>
-                    </div>
-                </div>
-            </section>
-            
-            <footer class="text-center text-gray-500 pt-10 pb-4 text-sm">
-                &copy; 2026 NEWSRADAR - Proyecto Final.
-            </footer>
+            </div>
         </main>
     </div>
+    <script src="script.js"></script>
 </body>
 </html>

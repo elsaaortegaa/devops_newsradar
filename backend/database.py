@@ -1,0 +1,40 @@
+import sqlite3
+
+def conectar():
+    return sqlite3.connect('newsradar.db')
+
+def inicializar_db():
+    conn = conectar()
+    cursor = conn.cursor()
+    # Tabla de Alertas
+    cursor.execute('''CREATE TABLE IF NOT EXISTS alertas 
+                      (id INTEGER PRIMARY KEY AUTOINCREMENT, 
+                       nombre TEXT, keyword TEXT, categoria TEXT)''')
+    # Tabla de Noticias Almacenadas
+    cursor.execute('''CREATE TABLE IF NOT EXISTS noticias 
+                      (id INTEGER PRIMARY KEY AUTOINCREMENT, 
+                       titulo TEXT, link TEXT, categoria TEXT, resumen TEXT)''')
+    # Tabla de Usuarios
+    cursor.execute('''CREATE TABLE IF NOT EXISTS usuarios 
+                      (user TEXT PRIMARY KEY, password TEXT, rol TEXT)''')
+    
+    # Usuario por defecto
+    cursor.execute("INSERT OR IGNORE INTO usuarios VALUES ('admin', '123', 'gestor')")
+    conn.commit()
+    conn.close()
+
+def guardar_alerta_db(nombre, keyword, categoria):
+    conn = conectar()
+    cursor = conn.cursor()
+    cursor.execute("INSERT INTO alertas (nombre, keyword, categoria) VALUES (?, ?, ?)", 
+                   (nombre, keyword, categoria))
+    conn.commit()
+    conn.close()
+
+def guardar_noticia_db(titulo, link, categoria, resumen):
+    conn = conectar()
+    cursor = conn.cursor()
+    cursor.execute("INSERT INTO noticias (titulo, link, categoria, resumen) VALUES (?, ?, ?, ?)", 
+                   (titulo, link, categoria, resumen))
+    conn.commit()
+    conn.close()

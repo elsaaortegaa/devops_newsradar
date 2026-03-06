@@ -1,6 +1,6 @@
 site_name: NEWSRADAR Docs
 
-theme:
+theme: readthedocs
 name: material
 
 nav:
