@@ -1,9 +1,7 @@
-site_name: Proyecto Podcastify
-
-use_directory_urls: false
+site_name: NEWSRADAR Docs
 
 theme:
-  name: material
+name: material
 
 nav:
   - Inicio: index.md
