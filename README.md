@@ -10,10 +10,10 @@ pip install -r requirements.txt
 
 
 # 1. ejecutar PRIMERO el backend
+cd backend
 python -m uvicorn main:app --reload
-# python -m mkdocs serve -a 127.0.0.1:9000
 
-# 2. DESPUES ejecutar el HTML en vscode directamente
+# acceder al html con el htpps del comando
 
 
 INSTALAR DOCKER DESKPOT https://docs.docker.com/desktop/setup/install/windows-install/
