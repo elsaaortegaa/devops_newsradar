@@ -1,86 +1,76 @@
-// Al estar el frontend servido por el mismo backend (app.mount), la URL es relativa
-//const API_URL = ""; 
 const API_URL = "http://127.0.0.1:8000";
 
-// Función para que no de error el HTML al salir del cuadro de texto
-function pedirRecomendaciones() {
-    console.log("Sugerencias IPTC activadas (Objetivo 1)");
-    // Aquí podrías añadir lógica para sugerir sinónimos en el futuro
+// --- NAVEGACIÓN ---
+function navegar(seccion) {
+    const vResumen = document.getElementById("view-resumen");
+    const vFuentes = document.getElementById("view-fuentes");
+    const bResumen = document.getElementById("btn-resumen");
+    const bFuentes = document.getElementById("btn-fuentes");
+
+    if (seccion === 'resumen') {
+        vResumen.classList.remove("hidden");
+        vFuentes.classList.add("hidden");
+        bResumen.className = "w-full text-left p-3 bg-blue-600 rounded-lg";
+        bFuentes.className = "w-full text-left p-3 text-slate-400 hover:text-white";
+    } else {
+        vFuentes.classList.remove("hidden");
+        vResumen.classList.add("hidden");
+        bFuentes.className = "w-full text-left p-3 bg-blue-600 rounded-lg";
+        bResumen.className = "w-full text-left p-3 text-slate-400 hover:text-white";
+    }
 }
 
-async function activarAlertaCompleta() {
-    // 1. Verificación visual para saber que el botón funciona
-    console.log("¡Botón pulsado! Iniciando búsqueda...");
-    
-    const nombre = document.getElementById("input-nombre-alerta").value;
+// --- BUSCADOR ---
+async function activarRadar() {
     const keyword = document.getElementById("input-keyword").value;
     const categoria = document.getElementById("select-iptc").value;
-
-    if (!nombre || !keyword) {
-        alert("Por favor Inés, rellena el nombre y la palabra clave.");
-        return;
-    }
-
-    const alertaData = {
-        nombre: nombre,
-        keyword: keyword,
-        categoria: categoria
-    };
+    if (!keyword) return alert("Escribe una palabra");
 
     try {
-        // 2. Llamada al backend
         const res = await fetch(`${API_URL}/alertas`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(alertaData)
+            body: JSON.stringify({ nombre: "Manual", keyword, categoria })
         });
-
-        if (!res.ok) throw new Error("Error en el servidor");
-
         const data = await res.json();
-        
-        // 3. Respuesta visual
-        alert("Radar activado. Noticias encontradas: " + data.noticias_detectadas.length);
-        
-        dibujarNoticias(data.noticias_detectadas);
-        actualizarContadores(data.noticias_detectadas.length);
-        
-    } catch (err) {
-        console.error("Error detallado:", err);
-        alert("Error: El Dashboard no pudo hablar con el Backend. Revisa la terminal.");
-    }
+
+        // Mostrar sinónimos IA
+        document.getElementById("area-sinonimos").classList.remove("hidden");
+        document.getElementById("lista-sinonimos").innerHTML = data.terminos_ia.map(t => 
+            `<span class="bg-purple-100 text-purple-700 px-2 py-1 rounded text-[10px] font-bold">${t}</span>`
+        ).join("");
+
+        renderNoticias(data.noticias_detectadas);
+        document.getElementById("stat-noticias").innerText = data.noticias_detectadas.length;
+    } catch (e) { alert("Error de conexión"); }
 }
 
-function dibujarNoticias(noticias) {
-    const contenedor = document.getElementById("lista-noticias");
-    contenedor.innerHTML = ""; 
+// --- AÑADIR FUENTES ---
+async function añadirFuente() {
+    const url = document.getElementById("input-nueva-fuente").value;
+    if (!url.startsWith("http")) return alert("URL no válida");
 
-    if (noticias.length === 0) {
-        contenedor.innerHTML = `
-            <div class="text-center py-12 bg-white rounded-2xl border-2 border-dashed border-slate-200 text-slate-400">
-                No se encontraron noticias con esa palabra hoy. Prueba con 'España' o 'Madrid'.
-            </div>`;
-        return;
-    }
+    try {
+        const res = await fetch(`${API_URL}/fuentes`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url })
+        });
+        if (res.ok) {
+            alert("Fuente añadida con éxito");
+            document.getElementById("stat-fuentes").innerText = parseInt(document.getElementById("stat-fuentes").innerText) + 1;
+            document.getElementById("input-nueva-fuente").value = "";
+        }
+    } catch (e) { alert("Error al conectar"); }
+}
 
+function renderNoticias(noticias) {
+    const cont = document.getElementById("lista-noticias");
+    cont.innerHTML = noticias.length === 0 ? "No hay resultados." : "";
     noticias.forEach(n => {
-        contenedor.innerHTML += `
-            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 border-l-4 border-l-blue-600 transition hover:shadow-md">
-                <div class="flex justify-between items-start mb-2">
-                    <h4 class="font-bold text-slate-800 text-lg">${n.titulo}</h4>
-                    <span class="text-xs font-bold px-2 py-1 bg-blue-50 text-blue-600 rounded-full">${n.categoria}</span>
-                </div>
-                <p class="text-sm text-slate-600 mb-4">${n.resumen}...</p>
-                <a href="${n.link}" target="_blank" class="text-blue-600 text-sm font-bold hover:underline">
-                    <i class="fa-solid fa-arrow-up-right-from-square mr-1"></i> Leer noticia completa
-                </a>
-            </div>
-        `;
+        const d = document.createElement("div");
+        d.className = "bg-white p-5 rounded-2xl shadow-sm border border-slate-100 border-l-4 border-l-blue-600";
+        d.innerHTML = `<h4 class="font-bold text-slate-800">${n.titulo}</h4><p class="text-xs text-slate-500 my-2">${n.resumen}...</p><a href="${n.link}" target="_blank" class="text-blue-500 text-xs font-bold uppercase">Leer más</a>`;
+        cont.appendChild(d);
     });
-}
-
-function actualizarContadores(num) {
-    document.getElementById("stat-noticias").innerText = num;
-    document.getElementById("stat-alertas").innerText = "1";
-    document.getElementById("stat-fuentes").innerText = "2";
 }

@@ -1,6 +1,8 @@
 # devops_uc3m
 
 pip install mkdocs mkdocs-material
+pip install requests
+
 python -m mkdocs serve
 
 cd backend
