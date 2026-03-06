@@ -4,7 +4,6 @@ from pydantic import BaseModel
 from fastapi.staticfiles import StaticFiles
 import os
 
-# Importamos la lógica de nuestros módulos
 from rss_engine import procesar_rss_y_clasificar, FUENTES
 from database import inicializar_db, guardar_alerta_db
 from notifications import enviar_notificacion_simulada
