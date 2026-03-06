@@ -6,52 +6,53 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
-<body class="bg-slate-50 font-sans antialiased">
+<body class="bg-slate-50 font-sans antialiased text-slate-900">
+
     <div class="flex min-h-screen">
-        <aside class="w-64 bg-slate-900 text-white p-6 shadow-xl">
-            <h1 class="text-xl font-bold mb-8 border-b border-slate-700 pb-4"><i class="fa-solid fa-radar text-blue-400 mr-2"></i>NEWSRADAR</h1>
-            <nav class="space-y-4">
-                <button onclick="navegar('resumen')" id="btn-resumen" class="w-full text-left p-3 bg-blue-600 rounded-lg">Resumen</button>
-                <button onclick="navegar('fuentes')" id="btn-fuentes" class="w-full text-left p-3 text-slate-400 hover:text-white">Fuentes RSS</button>
+        <aside class="w-64 bg-slate-900 text-white flex flex-col shadow-xl">
+            <div class="p-6 border-b border-slate-700">
+                <h1 class="text-xl font-bold"><i class="fa-solid fa-radar text-blue-400 mr-2"></i>NEWSRADAR</h1>
+            </div>
+            <nav class="flex-1 p-4 space-y-2">
+                <button onclick="navegar('resumen')" id="btn-resumen" class="w-full text-left p-3 bg-blue-600 rounded-lg transition">Resumen</button>
+                <button onclick="navegar('fuentes')" id="btn-fuentes" class="w-full text-left p-3 text-slate-400 hover:text-white transition">Fuentes RSS</button>
             </nav>
         </aside>
 
-        <main class="flex-1 p-8">
+        <main class="flex-1 p-8 overflow-y-auto">
+            
             <div id="view-resumen">
-                <div class="grid grid-cols-3 gap-6 mb-10 text-center">
-                    <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
-                        <span class="text-xs font-bold text-slate-400 uppercase">Noticias Detectadas</span>
+                <div class="grid grid-cols-3 gap-6 mb-10">
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border">
+                        <span class="text-xs font-bold text-slate-400 uppercase">Noticias</span>
                         <p id="stat-noticias" class="text-4xl font-black">0</p>
                     </div>
-                    <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
-                        <span class="text-xs font-bold text-slate-400 uppercase">Fuentes Activas</span>
-                        <p id="stat-fuentes" class="text-4xl font-black">10</p>
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border">
+                        <span class="text-xs font-bold text-slate-400 uppercase">Fuentes</span>
+                        <p id="stat-fuentes" class="text-4xl font-black">4</p>
                     </div>
-                    <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
-                        <span class="text-xs font-bold text-slate-400 uppercase">Estado</span>
-                        <p class="text-green-500 font-bold">ONLINE</p>
-                    </div>
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border text-green-500 font-bold">ONLINE</div>
                 </div>
 
                 <div class="grid grid-cols-3 gap-8">
-                    <div class="col-span-1 bg-white p-6 rounded-2xl shadow-md border border-slate-100">
-                        <h3 class="font-bold mb-4">Buscador IA</h3>
+                    <div class="col-span-1 bg-white p-6 rounded-2xl shadow-md border">
+                        <h3 class="font-bold mb-4">Buscador Inteligente</h3>
                         <div class="space-y-4">
-                            <input id="input-keyword" type="text" placeholder="Palabra clave..." class="w-full bg-slate-50 p-3 rounded-xl ring-1 ring-slate-200 outline-none focus:ring-2 focus:ring-blue-500">
-                            <select id="select-iptc" class="w-full bg-slate-50 p-3 rounded-xl ring-1 ring-slate-200">
+                            <input id="input-keyword" type="text" placeholder="Palabra clave..." class="w-full bg-slate-50 p-3 rounded-xl border-0 ring-1 ring-slate-200 outline-none focus:ring-2 focus:ring-blue-500">
+                            <select id="select-iptc" class="w-full bg-slate-50 p-3 rounded-xl border-0 ring-1 ring-slate-200">
                                 <option value="Política">Política</option>
                                 <option value="Economía">Economía</option>
-                                <option value="Ciencia y tecnología">Ciencia y Tecnología</option>
+                                <option value="Tecnología">Tecnología</option>
                             </select>
-                            <div id="area-sinonimos" class="hidden p-3 bg-purple-50 rounded-xl border border-purple-100">
-                                <p class="text-[10px] font-bold text-purple-600 mb-2 italic">IA Sugerencias:</p>
+                            <div id="area-sinonimos" class="hidden p-3 bg-purple-50 rounded-xl border border-purple-100 text-[10px]">
+                                <p class="font-bold text-purple-600 mb-2 italic">IA ha expandido tu búsqueda:</p>
                                 <div id="lista-sinonimos" class="flex flex-wrap gap-2"></div>
                             </div>
                             <button onclick="activarRadar()" class="w-full bg-slate-900 text-white font-bold py-3 rounded-xl hover:bg-slate-800 transition">Activar Radar</button>
                         </div>
                     </div>
                     <div class="col-span-2">
-                        <h3 class="font-bold mb-4 text-slate-700">Resultados del Radar</h3>
+                        <h3 class="font-bold mb-4">Resultados</h3>
                         <div id="lista-noticias" class="space-y-4"></div>
                     </div>
                 </div>
@@ -59,11 +60,19 @@
 
             <div id="view-fuentes" class="hidden">
                 <h2 class="text-2xl font-bold mb-6">Gestión de Canales RSS</h2>
-                <div class="bg-white p-8 rounded-2xl shadow-md border border-slate-100 max-w-xl">
-                    <h3 class="font-bold mb-4 text-green-600"><i class="fa-solid fa-plus mr-2"></i>Añadir Fuente</h3>
-                    <div class="space-y-4">
-                        <input id="input-nueva-fuente" type="text" placeholder="https://..." class="w-full bg-slate-50 p-4 rounded-xl ring-1 ring-slate-200 outline-none focus:ring-2 focus:ring-green-500">
-                        <button onclick="añadirFuente()" class="w-full bg-green-600 text-white font-bold py-4 rounded-xl hover:bg-green-700 transition">Registrar Canal</button>
+                <div class="grid grid-cols-3 gap-8">
+                    <div class="col-span-1 bg-white p-6 rounded-2xl shadow-md border">
+                        <h3 class="font-bold mb-4 text-green-600">Añadir Fuente</h3>
+                        <input id="input-nueva-fuente" type="text" placeholder="https://url-rss.xml" class="w-full bg-slate-50 p-3 rounded-xl ring-1 ring-slate-200 outline-none mb-4">
+                        <button onclick="añadirFuente()" class="w-full bg-green-600 text-white font-bold py-3 rounded-xl">Registrar</button>
+                    </div>
+                    <div class="col-span-2 bg-white rounded-2xl shadow-md border overflow-hidden">
+                        <table class="w-full text-left">
+                            <thead class="bg-slate-50 text-[10px] font-black uppercase text-slate-400">
+                                <tr><th class="px-6 py-3">Estado</th><th class="px-6 py-3">URL</th></tr>
+                            </thead>
+                            <tbody id="tabla-fuentes-body" class="divide-y divide-slate-100 text-xs"></tbody>
+                        </table>
                     </div>
                 </div>
             </div>

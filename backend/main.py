@@ -4,16 +4,17 @@ from pydantic import BaseModel
 from fastapi.staticfiles import StaticFiles
 import os
 
-# Importamos la lógica de otros archivos
+# Importamos la lógica de nuestros módulos
 from rss_engine import procesar_rss_y_clasificar, FUENTES
 from database import inicializar_db, guardar_alerta_db
 from notifications import enviar_notificacion_simulada
 
-app = FastAPI()
+app = FastAPI(title="NewsRadar API")
 
-# Inicializar base de datos
+# Inicializar la base de datos SQLite al arrancar
 inicializar_db()
 
+# Configuración de CORS para evitar bloqueos del navegador
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -29,9 +30,24 @@ class AlertaSchema(BaseModel):
 class FuenteSchema(BaseModel):
     url: str
 
+# --- RUTAS DE LA API ---
+
+@app.get("/fuentes")
+def listar_fuentes():
+    """Devuelve la lista de URLs que el radar está vigilando"""
+    return {"fuentes": FUENTES}
+
+@app.post("/fuentes")
+def añadir_fuente(f: FuenteSchema):
+    """Añade una nueva URL a la monitorización (Figura 10 del proyecto)"""
+    if f.url not in FUENTES:
+        FUENTES.append(f.url)
+        return {"status": "ok"}
+    return {"status": "error", "mensaje": "La fuente ya existe"}
+
 @app.post("/alertas")
 def crear_alerta(a: AlertaSchema):
-    # Objetivo 1 y 2: Búsqueda con IA y persistencia
+    """Procesa la búsqueda usando IA y guarda los resultados"""
     guardar_alerta_db(a.nombre, a.keyword, a.categoria)
     noticias, terminos = procesar_rss_y_clasificar(a.keyword, a.categoria)
     
@@ -44,14 +60,7 @@ def crear_alerta(a: AlertaSchema):
         "terminos_ia": terminos
     }
 
-@app.post("/fuentes")
-def añadir_fuente(f: FuenteSchema):
-    # Gestión de Canales RSS (Figura 10)
-    if f.url not in FUENTES:
-        FUENTES.append(f.url)
-        return {"status": "ok"}
-    return {"status": "error", "mensaje": "La fuente ya existe"}
-
-# IMPORTANTE: Servir el frontend al final
+# --- SERVIDOR DE FRONTEND ---
+# Busca la carpeta 'frontend' un nivel arriba
 frontend_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "frontend"))
 app.mount("/", StaticFiles(directory=frontend_path, html=True), name="frontend")
