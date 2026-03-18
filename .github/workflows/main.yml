@@ -32,5 +32,6 @@ jobs:
 
       - name: Test de salud (Healthcheck)
         run: |
-          sleep 10  # Damos tiempo a que Uvicorn inicie 
-          curl -f http://localhost:8000/ || exit 1
+          sleep 15
+          docker compose logs backend  # Esto te dirá por qué falló el backend si no conecta
+          curl -f http://localhost:8000/
