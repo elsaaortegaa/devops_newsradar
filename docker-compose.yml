@@ -1,9 +1,10 @@
-
 services:
   backend:
     build: ./backend
     ports:
       - "8000:8000"
+    volumes:
+      - ./frontend:/frontend  # <--- ESTA ES LA LÍNEA CLAVE
   frontend:
     build: ./frontend
     ports:
