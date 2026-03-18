@@ -30,8 +30,15 @@ jobs:
           docker compose ps
         # Esto asegura que el backend y frontend (puertos 8000 y 8080) funcionen 
 
-      - name: Test de salud (Healthcheck)
+      - name: Test de salud y rescate de Logs
         run: |
-          sleep 15
-          docker compose logs backend  # Esto te dirá por qué falló el backend si no conecta
-          curl -f http://localhost:8000/
+          # 1. Damos 10 segundos para la instalación interna de librerías
+          sleep 10
+          
+          # 2. Imprimimos los logs del backend. Si crasheó por código, saldrá aquí.
+          echo "=== LOGS DEL BACKEND ==="
+          docker compose logs backend
+          echo "========================"
+          
+          # 3. Intentamos conectar 5 veces (esperando 5 seg entre medias) antes de rendirnos
+          curl --retry 5 --retry-delay 5 --retry-connrefused -f http://localhost:8000/ || exit 1
