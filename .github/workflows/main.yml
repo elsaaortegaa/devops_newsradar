@@ -1,0 +1,36 @@
+name: CI/CD NewsRadar
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout del código
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+
+      - name: Instalar dependencias de documentación
+        run: |
+          pip install mkdocs mkdocs-material
+          mkdocs build  # Verifica que la documentación no tenga errores 
+
+      - name: Levantar servicios con Docker Compose
+        run: |
+          docker compose up --build -d
+          docker compose ps
+        # Esto asegura que el backend y frontend (puertos 8000 y 8080) funcionen 
+
+      - name: Test de salud (Healthcheck)
+        run: |
+          sleep 10  # Damos tiempo a que Uvicorn inicie 
+          curl -f http://localhost:8000/ || exit 1
