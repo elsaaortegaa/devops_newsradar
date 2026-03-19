@@ -1,5 +1,92 @@
 const API_URL = "http://127.0.0.1:8000";
 
+
+// =========================
+// 🔐 LOGIN
+// =========================
+async function login() {
+    const user = document.getElementById("login-user").value;
+    const password = document.getElementById("login-password").value;
+    const errorBox = document.getElementById("login-error");
+
+    errorBox.classList.add("hidden");
+
+    try {
+        const res = await fetch(`${API_URL}/auth/login`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ user, password })
+        });
+
+        const data = await res.json();
+
+        if (!res.ok || data.error) {
+            mostrarError("Credenciales incorrectas");
+            return;
+        }
+
+        // Guardar sesión
+        localStorage.setItem("token", data.access_token);
+        localStorage.setItem("role", data.role);
+        localStorage.setItem("user", user);
+
+        iniciarApp();
+
+    } catch (e) {
+        mostrarError("Error de conexión con el servidor");
+    }
+}
+
+function mostrarError(msg) {
+    const errorBox = document.getElementById("login-error");
+    errorBox.innerText = msg;
+    errorBox.classList.remove("hidden");
+}
+
+
+// =========================
+// 🚪 LOGOUT
+// =========================
+function logout() {
+    localStorage.removeItem("token");
+    localStorage.removeItem("role");
+    localStorage.removeItem("user");
+    location.reload();
+}
+
+
+// =========================
+// 🔒 CONTROL DE ACCESO
+// =========================
+function iniciarApp() {
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+        document.getElementById("login-overlay").style.display = "flex";
+        return;
+    }
+
+    // Ocultar login
+    document.getElementById("login-overlay").style.display = "none";
+
+    // 🔥 Mostrar app
+    document.getElementById("app").classList.remove("hidden");
+
+    // Mostrar usuario
+    const user = localStorage.getItem("user");
+    const role = localStorage.getItem("role");
+
+    const userInfo = document.getElementById("user-info");
+    if (userInfo) {
+        userInfo.innerText = `${user} (${role})`;
+    }
+
+    obtenerFuentes();
+}
+
+
 // --- NAVEGACIÓN ---
 function navegar(seccion) {
     const vResumen = document.getElementById("view-resumen");
@@ -111,4 +198,4 @@ function renderNoticias(noticias) {
 }
 
 // Carga inicial al abrir la web
-window.onload = obtenerFuentes;
+window.onload = iniciarApp;

@@ -8,7 +8,28 @@
 </head>
 <body class="bg-slate-50 font-sans antialiased text-slate-900">
 
-    <div class="flex min-h-screen">
+        <!-- 🔐 LOGIN OVERLAY -->
+    <div id="login-overlay" class="fixed inset-0 bg-slate-900 flex items-center justify-center z-50">
+        <div class="bg-white p-8 rounded-2xl shadow-xl w-96">
+            <h2 class="text-2xl font-bold mb-6 text-center">🔐 Login</h2>
+
+            <div class="space-y-4">
+                <input id="login-user" type="text" placeholder="Usuario"
+                    class="w-full p-3 rounded-xl bg-slate-100 outline-none">
+
+                <input id="login-password" type="password" placeholder="Contraseña"
+                    class="w-full p-3 rounded-xl bg-slate-100 outline-none">
+
+                <button onclick="login()"
+                    class="w-full bg-slate-900 text-white py-3 rounded-xl font-bold hover:bg-slate-800">
+                    Entrar
+                </button>
+
+                <p id="login-error" class="text-red-500 text-sm text-center hidden"></p>
+            </div>
+        </div>
+    </div>
+    <div id = "app" class="flex min-h-screen hidden">
         <aside class="w-64 bg-slate-900 text-white flex flex-col shadow-xl">
             <div class="p-6 border-b border-slate-700">
                 <h1 class="text-xl font-bold"><i class="fa-solid fa-radar text-blue-400 mr-2"></i>NEWSRADAR</h1>
@@ -27,6 +48,12 @@
             <div class="flex justify-between items-center mb-8">
                 <h2 class="text-3xl font-extrabold text-slate-800" data-key="panel_titulo">Panel de Control</h2>
                 <div class="flex items-center space-x-4">
+                    <div class="bg-white px-4 py-2 rounded-lg shadow-sm border text-sm text-slate-500 flex items-center gap-3">
+                        <span id="user-info">No logueado</span>
+                        <button onclick="logout()" class="text-red-500 hover:underline text-xs">
+                            Logout
+                        </button>
+                    </div>
                     <div class="bg-white px-3 py-1 rounded-lg border text-xs font-bold flex items-center space-x-2 shadow-sm">
                         <button onclick="cambiarIdioma('es')" class="hover:text-blue-600 focus:text-blue-600">ES</button>
                         <span class="text-slate-300">|</span>
@@ -109,6 +136,6 @@
             </div>
         </main>
     </div>
-    <script src="script.js"></script>
+    <script src="/script.js"></script>
 </body>
 </html>

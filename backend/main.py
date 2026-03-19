@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from fastapi.staticfiles import StaticFiles
 import os
+import sqlite3
 
 from rss_engine import procesar_rss_y_clasificar, FUENTES
 from database import inicializar_db, guardar_alerta_db
@@ -28,6 +29,11 @@ class AlertaSchema(BaseModel):
 
 class FuenteSchema(BaseModel):
     url: str
+
+
+class LoginSchema(BaseModel):
+    user: str
+    password: str
 
 # --- RUTAS DE LA API ---
 
@@ -58,6 +64,36 @@ def crear_alerta(a: AlertaSchema):
         "noticias_detectadas": noticias, 
         "terminos_ia": terminos
     }
+
+@app.get("/usuarios")
+def ver_usuarios():
+    conn = sqlite3.connect("newsradar.db")
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM usuarios")
+    data = cursor.fetchall()
+    conn.close()
+    return {"usuarios": data}
+
+@app.post("/auth/login")
+def login(data: LoginSchema):
+    conn = sqlite3.connect("newsradar.db")
+    cursor = conn.cursor()
+
+    cursor.execute(
+        "SELECT rol FROM usuarios WHERE user=? AND password=?",
+        (data.user, data.password)
+    )
+
+    result = cursor.fetchone()
+    conn.close()
+
+    if result:
+        return {
+            "access_token": "fake-token",
+            "role": result[0]
+        }
+
+    return {"error": "Credenciales incorrectas"}
 
 # --- SERVIDOR DE FRONTEND ---
 # Busca la carpeta 'frontend' un nivel arriba
