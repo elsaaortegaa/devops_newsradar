@@ -2,7 +2,7 @@ const API_URL = "http://127.0.0.1:8000";
 
 
 // =========================
-// 🔐 LOGIN
+// LOGIN
 // =========================
 async function login() {
     const user = document.getElementById("login-user").value;
@@ -47,7 +47,7 @@ function mostrarError(msg) {
 
 
 // =========================
-// 🚪 LOGOUT
+// LOGOUT
 // =========================
 function logout() {
     localStorage.removeItem("token");
@@ -58,7 +58,7 @@ function logout() {
 
 
 // =========================
-// 🔒 CONTROL DE ACCESO
+// CONTROL DE ACCESO
 // =========================
 function iniciarApp() {
     const token = localStorage.getItem("token");
@@ -71,7 +71,7 @@ function iniciarApp() {
     // Ocultar login
     document.getElementById("login-overlay").style.display = "none";
 
-    // 🔥 Mostrar app
+    // Mostrar app
     document.getElementById("app").classList.remove("hidden");
 
     // Mostrar usuario
@@ -121,6 +121,56 @@ async function registro() {
         mostrarError("Error de conexión");
     }
 }
+
+// --------Resetear contraseña---------
+function mostrarReset() {
+    // Oculta el campo contraseña login
+    document.getElementById("login-password").style.display = "none";
+
+    // Mostrar bloque reset
+    document.getElementById("reset-area").classList.remove("hidden");
+}
+
+async function confirmarReset() {
+    const user = document.getElementById("login-user").value;
+    const password = document.getElementById("new-password").value;
+
+    if (!user || !password) {
+        mostrarError("Introduce usuario y nueva contraseña");
+        return;
+    }
+
+    try {
+        const res = await fetch(`${API_URL}/auth/reset-password`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ user, password })
+        });
+
+        const data = await res.json();
+
+        if (data.error) {
+            mostrarError(data.error);
+            return;
+        }
+
+        mostrarError("Contraseña actualizada correctamente");
+
+    } catch (e) {
+        mostrarError("Error de conexión");
+    }
+}
+
+function volverLogin() {
+    document.getElementById("login-password").style.display = "block";
+    document.getElementById("reset-area").classList.add("hidden");
+}
+
+
+
+
 
 // --- NAVEGACIÓN ---
 function navegar(seccion) {

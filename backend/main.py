@@ -123,6 +123,31 @@ def register(data: LoginSchema):
 
     return {"message": "Usuario creado correctamente"}
 
+@app.post("/auth/reset-password")
+def reset_password(data: LoginSchema):
+    conn = sqlite3.connect("newsradar.db")
+    cursor = conn.cursor()
+
+    cursor.execute("SELECT * FROM usuarios WHERE user=?", (data.user,))
+    user = cursor.fetchone()
+
+    if not user:
+        conn.close()
+        return {"error": "Usuario no encontrado"}
+
+    # Guardar nueva contraseña hasheada
+    nueva_hash = hash_password(data.password)
+
+    cursor.execute(
+        "UPDATE usuarios SET password=? WHERE user=?",
+        (nueva_hash, data.user)
+    )
+
+    conn.commit()
+    conn.close()
+
+    return {"message": "Contraseña actualizada"}
+
 
 # --- SERVIDOR DE FRONTEND ---
 # Busca la carpeta 'frontend' un nivel arriba

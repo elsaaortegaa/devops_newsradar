@@ -38,7 +38,29 @@
                     class="w-full bg-blue-500 text-white py-3 rounded-lg font-semibold hover:bg-blue-600 transition">
                     Crear cuenta
                 </button>
+                                <!-- OLVIDÉ CONTRASEÑA -->
+                <p class="text-center text-sm mt-3">
+                    <button onclick="mostrarReset()" class="text-blue-500 hover:underline">
+                        ¿Olvidaste tu contraseña?
+                    </button>
+                </p>
 
+                <!-- RESET (oculto al inicio) -->
+                <div id="reset-area" class="hidden">
+
+                    <input id="new-password" type="password" placeholder="Nueva contraseña"
+                        class="w-full mt-3 p-3 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-yellow-500">
+
+                    <button onclick="confirmarReset()"
+                        class="w-full bg-yellow-500 text-white py-3 rounded-lg font-semibold hover:bg-yellow-600 transition mt-2">
+                        Cambiar contraseña
+                    </button>
+                      <button onclick="volverLogin()" class="text-sm text-gray-500 mt-2 w-full text-center">
+                            ← Volver al login
+                        </button>
+
+
+                </div>
                 <p id="login-error" class="text-red-500 text-sm text-center mt-3 hidden"></p>
 
             </div>
