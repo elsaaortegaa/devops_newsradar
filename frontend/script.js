@@ -87,6 +87,41 @@ function iniciarApp() {
 }
 
 
+async function registro() {
+    const user = document.getElementById("login-user").value;
+    const password = document.getElementById("login-password").value;
+
+    if (!user || !password) {
+        mostrarError("Rellena usuario y contraseña para registrarte");
+        return;
+    }
+
+    try {
+        const res = await fetch(`${API_URL}/auth/register`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ user, password })
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) {
+            mostrarError(data.detail || "Error al registrar");
+            return;
+        }
+
+        // Mensaje
+        mostrarError("Usuario creado. Ahora inicia sesión");
+        document.getElementById("login-error").classList.remove("text-red-500");
+        document.getElementById("login-error").classList.add("text-green-500");
+
+    } catch (e) {
+        mostrarError("Error de conexión");
+    }
+}
+
 // --- NAVEGACIÓN ---
 function navegar(seccion) {
     const vResumen = document.getElementById("view-resumen");

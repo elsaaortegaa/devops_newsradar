@@ -2,12 +2,20 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from fastapi.staticfiles import StaticFiles
+from fastapi import HTTPException 
+from Crypto.Hash import SHA256 
+
 import os
 import sqlite3
 
 from rss_engine import procesar_rss_y_clasificar, FUENTES
-from database import inicializar_db, guardar_alerta_db
+from database import inicializar_db, guardar_alerta_db, guardar_usuario
 from notifications import enviar_notificacion_simulada
+
+def hash_password(password):
+    h = SHA256.new()
+    h.update(password.encode())
+    return h.hexdigest()
 
 app = FastAPI(title="NewsRadar API")
 
@@ -34,6 +42,8 @@ class FuenteSchema(BaseModel):
 class LoginSchema(BaseModel):
     user: str
     password: str
+
+
 
 # --- RUTAS DE LA API ---
 
@@ -81,7 +91,7 @@ def login(data: LoginSchema):
 
     cursor.execute(
         "SELECT rol FROM usuarios WHERE user=? AND password=?",
-        (data.user, data.password)
+        (data.user, hash_password(data.password))
     )
 
     result = cursor.fetchone()
@@ -94,6 +104,25 @@ def login(data: LoginSchema):
         }
 
     return {"error": "Credenciales incorrectas"}
+
+@app.post("/auth/register")
+def register(data: LoginSchema):
+    conn = sqlite3.connect("newsradar.db")
+    cursor = conn.cursor()
+
+    cursor.execute("SELECT * FROM usuarios WHERE user=?", (data.user,))
+    existe = cursor.fetchone()
+    conn.close()
+    if existe:
+
+        raise HTTPException(status_code=400, detail="El usuario ya existe")
+
+    conn.close()
+
+    guardar_usuario(data.user, hash_password(data.password), "usuario")
+
+    return {"message": "Usuario creado correctamente"}
+
 
 # --- SERVIDOR DE FRONTEND ---
 # Busca la carpeta 'frontend' un nivel arriba

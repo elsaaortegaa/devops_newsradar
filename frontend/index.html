@@ -8,7 +8,7 @@
 </head>
 <body class="bg-slate-50 font-sans antialiased text-slate-900">
 
-        <!-- 🔐 LOGIN OVERLAY -->
+        <!-- 🔐 LOGIN-->
     <div id="login-overlay" class="fixed inset-0 bg-slate-900 flex items-center justify-center z-50">
         <div class="bg-white p-8 rounded-2xl shadow-xl w-96">
             <h2 class="text-2xl font-bold mb-6 text-center">🔐 Login</h2>
@@ -23,6 +23,10 @@
                 <button onclick="login()"
                     class="w-full bg-slate-900 text-white py-3 rounded-xl font-bold hover:bg-slate-800">
                     Entrar
+                </button>
+                <button onclick="registro()"
+                    class="w-full bg-blue-500 text-white py-3 rounded-xl font-bold hover:bg-blue-600">
+                    Crear cuenta
                 </button>
 
                 <p id="login-error" class="text-red-500 text-sm text-center hidden"></p>

@@ -38,3 +38,15 @@ def guardar_noticia_db(titulo, link, categoria, resumen):
                    (titulo, link, categoria, resumen))
     conn.commit()
     conn.close()
+
+def guardar_usuario(user, password, rol):
+    conn = conectar()
+    cursor = conn.cursor()
+
+    cursor.execute(
+        "INSERT INTO usuarios (user, password, rol) VALUES (?, ?, ?)",
+        (user, password, rol)
+    )
+
+    conn.commit()
+    conn.close()
