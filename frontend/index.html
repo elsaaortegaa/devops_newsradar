@@ -8,28 +8,39 @@
 </head>
 <body class="bg-slate-50 font-sans antialiased text-slate-900">
 
-        <!--LOGIN-->
-    <div id="login-overlay" class="fixed inset-0 bg-slate-900 flex items-center justify-center z-50">
-        <div class="bg-white p-8 rounded-2xl shadow-xl w-96">
-            <h2 class="text-2xl font-bold mb-6 text-center">Únete a NEWSRADAR</h2>
+    <!--LOGIN-->
+    <div id="login-overlay" class="fixed inset-0 flex z-50">
 
-            <div class="space-y-4">
+        <!-- LADO IZQUIERDO (NEGRO) -->
+        <div class="w-1/2 bg-slate-900 text-white flex flex-col justify-center items-center">
+            <h1 class="text-3xl font-bold mb-4 tracking-wide">NEWSRADAR</h1>
+            <p class="text-slate-400 text-sm">Únete a NEWSRADAR</p>
+        </div>
+
+        <!-- LADO DERECHO (FORMULARIO) -->
+        <div class="w-1/2 bg-white flex items-center justify-center">
+            <div class="w-80">
+
+                <h2 class="text-2xl font-bold mb-6 text-center">Bienvenido</h2>
+
                 <input id="login-user" type="text" placeholder="Usuario"
-                    class="w-full p-3 rounded-xl bg-slate-100 outline-none">
+                    class="w-full mb-4 p-3 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500">
 
                 <input id="login-password" type="password" placeholder="Contraseña"
-                    class="w-full p-3 rounded-xl bg-slate-100 outline-none">
+                    class="w-full mb-4 p-3 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500">
 
                 <button onclick="login()"
-                    class="w-full bg-slate-900 text-white py-3 rounded-xl font-bold hover:bg-slate-800">
+                    class="w-full bg-slate-900 text-white py-3 rounded-lg font-semibold hover:bg-slate-800 transition mb-3">
                     Entrar
                 </button>
+
                 <button onclick="registro()"
-                    class="w-full bg-blue-500 text-white py-3 rounded-xl font-bold hover:bg-blue-600">
+                    class="w-full bg-blue-500 text-white py-3 rounded-lg font-semibold hover:bg-blue-600 transition">
                     Crear cuenta
                 </button>
 
-                <p id="login-error" class="text-red-500 text-sm text-center hidden"></p>
+                <p id="login-error" class="text-red-500 text-sm text-center mt-3 hidden"></p>
+
             </div>
         </div>
     </div>
