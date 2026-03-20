@@ -43,7 +43,10 @@ class LoginSchema(BaseModel):
     user: str
     password: str
 
-
+class RegisterSchema(BaseModel):
+    user: str
+    password: str
+    email: str
 
 # --- RUTAS DE LA API ---
 
@@ -106,7 +109,7 @@ def login(data: LoginSchema):
     return {"error": "Credenciales incorrectas"}
 
 @app.post("/auth/register")
-def register(data: LoginSchema):
+def register(data: RegisterSchema):
     conn = sqlite3.connect("newsradar.db")
     cursor = conn.cursor()
 
@@ -119,7 +122,7 @@ def register(data: LoginSchema):
 
     conn.close()
 
-    guardar_usuario(data.user, hash_password(data.password), "usuario")
+    guardar_usuario(data.user, hash_password(data.password), "usuario", data.email)
 
     return {"message": "Usuario creado correctamente"}
 

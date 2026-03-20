@@ -1,7 +1,7 @@
 import feedparser
 import re
-from database import guardar_noticia_db
-
+from database import guardar_noticia_db, inicializar_db
+inicializar_db()
 # Lista de fuentes con URLs directas y estables
 FUENTES = [
     "https://www.rtve.es/rss/temas/noticias.xml",

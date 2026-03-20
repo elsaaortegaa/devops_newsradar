@@ -16,10 +16,10 @@ def inicializar_db():
                        titulo TEXT, link TEXT, categoria TEXT, resumen TEXT)''')
     # Tabla de Usuarios
     cursor.execute('''CREATE TABLE IF NOT EXISTS usuarios 
-                      (user TEXT PRIMARY KEY, password TEXT, rol TEXT)''')
+                      (user TEXT PRIMARY KEY, password TEXT, rol TEXT, email TEXT)''')
     
     # Usuario por defecto
-    cursor.execute("INSERT OR IGNORE INTO usuarios VALUES ('admin', '123', 'gestor')")
+    cursor.execute("INSERT OR IGNORE INTO usuarios VALUES ('admin', '123', 'gestor', 'admin@example.com')")
     conn.commit()
     conn.close()
 
@@ -39,13 +39,13 @@ def guardar_noticia_db(titulo, link, categoria, resumen):
     conn.commit()
     conn.close()
 
-def guardar_usuario(user, password, rol):
+def guardar_usuario(user, password, rol, email):
     conn = conectar()
     cursor = conn.cursor()
 
     cursor.execute(
-        "INSERT INTO usuarios (user, password, rol) VALUES (?, ?, ?)",
-        (user, password, rol)
+        "INSERT INTO usuarios (user, password, rol, email) VALUES (?, ?, ?, ?)",
+        (user, password, rol, email)
     )
 
     conn.commit()

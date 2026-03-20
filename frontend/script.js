@@ -88,35 +88,43 @@ function iniciarApp() {
 
 
 async function registro() {
-    const user = document.getElementById("login-user").value;
-    const password = document.getElementById("login-password").value;
+    const user = document.getElementById("login-user").value.trim();
+    const password = document.getElementById("login-password").value.trim();
+    const emailInput = document.getElementById("register-email");
+    const email = emailInput ? emailInput.value.trim() : "";
 
-    if (!user || !password) {
-        mostrarError("Rellena usuario y contraseña para registrarte");
+    // Validación básica
+    if (!user || !password || !email) {
+        mostrarError("Rellena usuario, contraseña y email");
         return;
     }
 
+    // Validación email simple
+    if (!email.includes("@")) {
+        mostrarError("Email no válido");
+        return;
+    }
     try {
         const res = await fetch(`${API_URL}/auth/register`, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json"
             },
-            body: JSON.stringify({ user, password })
+            body: JSON.stringify({ user, password, email: String(email)})
         });
 
         const data = await res.json();
 
         if (!res.ok) {
             mostrarError(data.detail || "Error al registrar");
-            return;
+        return;
         }
 
         // Mensaje
         mostrarError("Usuario creado. Ahora inicia sesión");
         document.getElementById("login-error").classList.remove("text-red-500");
         document.getElementById("login-error").classList.add("text-green-500");
-
+        
     } catch (e) {
         mostrarError("Error de conexión");
     }
@@ -126,8 +134,9 @@ async function registro() {
 function mostrarReset() {
     // Oculta el campo contraseña login
     document.getElementById("login-password").style.display = "none";
-
-    // Mostrar bloque reset
+    document.querySelector("button[onclick='login()']").style.display = "none";
+    document.querySelector("button[onclick='registro()']").style.display = "none";
+    document.querySelector("button[onclick='mostrarReset()']").style.display = "none";
     document.getElementById("reset-area").classList.remove("hidden");
 }
 
@@ -165,9 +174,14 @@ async function confirmarReset() {
 
 function volverLogin() {
     document.getElementById("login-password").style.display = "block";
+    document.querySelector("button[onclick='login()']").style.display = "block";
+    document.querySelector("button[onclick='registro()']").style.display = "block";
+    document.querySelector("button[onclick='mostrarReset()']").style.display = "block";
     document.getElementById("reset-area").classList.add("hidden");
 }
 
+
+//fin resetear contraseña-----------------------
 
 
 
