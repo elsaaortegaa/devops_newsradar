@@ -59,8 +59,8 @@ def listar_fuentes():
 @app.post("/fuentes")
 def añadir_fuente(f: FuenteSchema):
     """Añade una nueva URL a la monitorización (Figura 10 del proyecto)"""
-    if f.url not in FUENTES:
-        FUENTES.append(f.url)
+    if not any(fuente["url"] == f.url for fuente in FUENTES):
+        FUENTES.append({"url": f.url, "categoria": "general"})
         return {"status": "ok"}
     return {"status": "error", "mensaje": "La fuente ya existe"}
 #hola

@@ -6,6 +6,7 @@ from bs4 import BeautifulSoup
 from database import guardar_noticia_db, inicializar_db
 inicializar_db()
 # Lista de fuentes con URLs directas y estables
+"""
 FUENTES = [
     "https://www.rtve.es/rss/temas/noticias.xml",#no funciona
     "https://elpais.com/rss/elpais/portada.xml",#general/politica
@@ -15,8 +16,21 @@ FUENTES = [
     "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/economia/portada",#economia
     "https://www.abc.es/rss/2.0/economia/",#economia
     "https://rss.elconfidencial.com/economia/"#economia
-
 ]
+"""
+
+FUENTES = [
+    {"url": "https://www.rtve.es/rss/temas/noticias.xml", "categoria": "general"},
+    {"url": "https://www.elconfidencial.com/rss/", "categoria": "general"},
+    {"url": "https://elpais.com/rss/elpais/portada.xml", "categoria": "politica"},
+    {"url": "https://www.abc.es/rss/2.0/espana/", "categoria": "politica"},
+    {"url": "https://www.europapress.es/rss/rss.aspx?ch=00066", "categoria": "politica"},
+    {"url": "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/economia/portada", "categoria": "economia"},
+    {"url": "https://www.abc.es/rss/2.0/economia/", "categoria": "economia"},
+    {"url": "https://rss.elconfidencial.com/economia/", "categoria": "economia"}
+]
+
+
 # He mejorado todo y creo que hay cosas que no hace falta en la persona A, lo que he entendido de la parte si piensas que hay algo no te cuadra o que se pueda hacer:
 # Cosas que he hecho y que faltan: 
 # 1. Identificación de selectores DOM
@@ -108,7 +122,11 @@ def procesar_rss_y_clasificar(keyword, categoria_alerta, usar_scraping= False):
     encontradas = []
     terminos_ia = obtener_sinonimos_ia(keyword)
     
-    for url in FUENTES:
+    for fuente in FUENTES:
+        url = fuente["url"]
+        categoria_fuente = fuente["categoria"]
+        if categoria_alerta.lower() != categoria_fuente:
+            continue
         try:
             # rotación de User-Agent para que los periódicos no nos bloqueen como "bot"
             headers_simulado = random.choice(USER_AGENTS)
