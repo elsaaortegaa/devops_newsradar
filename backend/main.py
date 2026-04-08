@@ -62,7 +62,7 @@ def añadir_fuente(f: FuenteSchema):
         FUENTES.append(f.url)
         return {"status": "ok"}
     return {"status": "error", "mensaje": "La fuente ya existe"}
-
+#hola
 @app.post("/alertas")
 def crear_alerta(a: AlertaSchema):
     """Procesa la búsqueda usando IA y guarda los resultados"""
