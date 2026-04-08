@@ -156,3 +156,4 @@ def reset_password(data: LoginSchema):
 # Busca la carpeta 'frontend' un nivel arriba
 frontend_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "frontend"))
 app.mount("/", StaticFiles(directory=frontend_path, html=True), name="frontend")
+# --- Prueba ---

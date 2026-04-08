@@ -4,3 +4,5 @@ feedparser
 pydantic
 python-multipart
 pycryptodome
+requests
+beautifulsoup4
