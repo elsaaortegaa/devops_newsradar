@@ -30,10 +30,31 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+from enum import Enum
+
+class CategoriaIPTC(str, Enum):
+    artes_cultura = "Artes, cultura, entretenimiento y medios"
+    catastrofes = "Catástrofes y accidentes"
+    ciencia_tecnologia = "Ciencia y tecnología"
+    conflicto = "Conflicto, guerra y paz"
+    deporte = "Deporte"
+    crimen = "Crimen, ley y justicia"
+    economia = "Economía, negocios y finanzas"
+    educacion = "Educación"
+    medioambiente = "Medioambiente"
+    salud = "Salud"
+    interes_humano = "Interés humano"
+    trabajo = "Trabajo"
+    estilo_vida = "Estilo de vida y ocio"
+    politica = "Política"
+    religion = "Religión y creencias"
+    sociedad = "Sociedad"
+    clima = "Clima y tiempo"
+
 class AlertaSchema(BaseModel):
     nombre: str
     keyword: str
-    categoria: str
+    categoria: CategoriaIPTC  #  validado
 
 class FuenteSchema(BaseModel):
     url: str
