@@ -8,7 +8,7 @@ inicializar_db()
 # Lista de fuentes con URLs directas y estables
 FUENTES = [
     "https://www.rtve.es/rss/temas/noticias.xml",#no funciona
-    "https://elpais.com/rss/elpais/portada.xml",#general supongo
+    "https://elpais.com/rss/elpais/portada.xml",#general
     "https://www.abc.es/rss/2.0/espana/",#politica
     "https://www.europapress.es/rss/rss.aspx?ch=00066",#politica
     "https://www.elconfidencial.com/rss/",#Todos los bloques
@@ -17,7 +17,7 @@ FUENTES = [
     "https://rss.elconfidencial.com/economia/"#economia
 
 ]
-# He mejorado tod y creo que hay cosas que no hace falta en la persona A, lo que he entendido de la parte si piensas que hay algo no te cuadra o que se pueda hacer:
+# He mejorado todo y creo que hay cosas que no hace falta en la persona A, lo que he entendido de la parte si piensas que hay algo no te cuadra o que se pueda hacer:
 # Cosas que he hecho y que faltan: 
 # 1. Identificación de selectores DOM
 # Se realiza mediante BeautifulSoup extrayendo el contenido principal de las noticias.
@@ -153,5 +153,4 @@ def procesar_rss_y_clasificar(keyword, categoria_alerta):
         except Exception as e:
             print(f"Error en {url}: {e}")
             continue
-            
     return encontradas, terminos_ia
