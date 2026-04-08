@@ -8,7 +8,7 @@ inicializar_db()
 # Lista de fuentes con URLs directas y estables
 FUENTES = [
     "https://www.rtve.es/rss/temas/noticias.xml",#no funciona
-    "https://elpais.com/rss/elpais/portada.xml",#general
+    "https://elpais.com/rss/elpais/portada.xml",#general/politica
     "https://www.abc.es/rss/2.0/espana/",#politica
     "https://www.europapress.es/rss/rss.aspx?ch=00066",#politica
     "https://www.elconfidencial.com/rss/",#Todos los bloques
@@ -76,7 +76,7 @@ def obtener_contenido_noticia(url):
            "User-Agent": random.choice(USER_AGENTS)
        }
        response = requests.get(url, headers=headers, timeout=5)
-
+       response.raise_for_status()
 
        soup = BeautifulSoup(response.text, "html.parser")
 
@@ -103,8 +103,8 @@ def obtener_sinonimos_ia(keyword):
     # Siempre devolvemos la palabra en minúsculas y sus sinónimos
     kw = keyword.lower().strip()
     return [kw] + contexto_ia.get(kw, [])
-
-def procesar_rss_y_clasificar(keyword, categoria_alerta):
+#Poner usar_scraping=False si quieres más noticias pero tarda más en procesar
+def procesar_rss_y_clasificar(keyword, categoria_alerta, usar_scraping= False):
     encontradas = []
     terminos_ia = obtener_sinonimos_ia(keyword)
     
@@ -131,10 +131,11 @@ def procesar_rss_y_clasificar(keyword, categoria_alerta):
                 
                 texto_busqueda = (t + " " + r_limpio).lower()
                 
-
-                contenido_web = obtener_contenido_noticia(l)
-                #Evitar footer y contenido basura del url
-                contenido_web = contenido_web[:1000]
+                contenido_web = ""
+                if usar_scraping:
+                    contenido_web = obtener_contenido_noticia(l)
+                    #Evitar footer y contenido basura del url
+                    contenido_web = contenido_web[:1000]
 
                 texto_total = texto_busqueda + " " + contenido_web
 

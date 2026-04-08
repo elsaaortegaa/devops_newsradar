@@ -34,6 +34,7 @@ class AlertaSchema(BaseModel):
     nombre: str
     keyword: str
     categoria: str
+    usar_scraping: bool = False #Poner True si quieres más noticias pero tarda más en procesar
 
 class FuenteSchema(BaseModel):
     url: str
@@ -67,7 +68,7 @@ def añadir_fuente(f: FuenteSchema):
 def crear_alerta(a: AlertaSchema):
     """Procesa la búsqueda usando IA y guarda los resultados"""
     guardar_alerta_db(a.nombre, a.keyword, a.categoria)
-    noticias, terminos = procesar_rss_y_clasificar(a.keyword, a.categoria)
+    noticias, terminos = procesar_rss_y_clasificar(a.keyword, a.categoria, a.usar_scraping  )
     
     # Objetivo 3: Notificaciones
     enviar_notificacion_simulada(a.nombre, len(noticias))
