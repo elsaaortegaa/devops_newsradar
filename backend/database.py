@@ -50,3 +50,24 @@ def guardar_usuario(user, password, rol, email):
 
     conn.commit()
     conn.close()
+
+def actualizar_email(user, nuevo_email):
+    conn = conectar()
+    cursor = conn.cursor()
+    cursor.execute("UPDATE usuarios SET email=? WHERE user=?", (nuevo_email, user))
+    conn.commit()
+    conn.close()
+
+def actualizar_password(user, nueva_password_hash):
+    conn = conectar()
+    cursor = conn.cursor()
+    cursor.execute("UPDATE usuarios SET password=? WHERE user=?", (nueva_password_hash, user))
+    conn.commit()
+    conn.close()
+
+def eliminar_usuario(user):
+    conn = conectar()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM usuarios WHERE user=?", (user,))
+    conn.commit()
+    conn.close()

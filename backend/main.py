@@ -9,7 +9,7 @@ import os
 import sqlite3
 
 from rss_engine import procesar_rss_y_clasificar, FUENTES
-from database import inicializar_db, guardar_alerta_db, guardar_usuario
+from database import inicializar_db, guardar_alerta_db, guardar_usuario, actualizar_email, actualizar_password, eliminar_usuario
 from notifications import enviar_notificacion_simulada
 
 def hash_password(password):
@@ -48,6 +48,16 @@ class RegisterSchema(BaseModel):
     user: str
     password: str
     email: str
+
+class CambiarEmailSchema(BaseModel):
+    user: str
+    password: str
+    nuevo_email: str
+
+class CambiarPasswordSchema(BaseModel):
+    user: str
+    password_actual: str
+    nueva_password: str
 
 # --- RUTAS DE LA API ---
 
@@ -152,6 +162,51 @@ def reset_password(data: LoginSchema):
 
     return {"message": "Contraseña actualizada"}
 
+
+@app.patch("/auth/change-email")
+def change_email(data: CambiarEmailSchema):
+    conn = sqlite3.connect("newsradar.db")
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT user FROM usuarios WHERE user=? AND password=?",
+        (data.user, hash_password(data.password))
+    )
+    if not cursor.fetchone():
+        conn.close()
+        raise HTTPException(status_code=401, detail="Credenciales incorrectas")
+    conn.close()
+    actualizar_email(data.user, data.nuevo_email)
+    return {"message": "Email actualizado correctamente"}
+
+@app.patch("/auth/change-password")
+def change_password(data: CambiarPasswordSchema):
+    conn = sqlite3.connect("newsradar.db")
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT user FROM usuarios WHERE user=? AND password=?",
+        (data.user, hash_password(data.password_actual))
+    )
+    if not cursor.fetchone():
+        conn.close()
+        raise HTTPException(status_code=401, detail="Contraseña actual incorrecta")
+    conn.close()
+    actualizar_password(data.user, hash_password(data.nueva_password))
+    return {"message": "Contraseña actualizada correctamente"}
+
+@app.delete("/auth/delete-account")
+def delete_account(data: LoginSchema):
+    conn = sqlite3.connect("newsradar.db")
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT user FROM usuarios WHERE user=? AND password=?",
+        (data.user, hash_password(data.password))
+    )
+    if not cursor.fetchone():
+        conn.close()
+        raise HTTPException(status_code=401, detail="Credenciales incorrectas")
+    conn.close()
+    eliminar_usuario(data.user)
+    return {"message": "Cuenta eliminada correctamente"}
 
 # --- SERVIDOR DE FRONTEND ---
 # Busca la carpeta 'frontend' un nivel arriba
