@@ -1,9 +1,10 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 from fastapi import HTTPException 
-from Crypto.Hash import SHA256 
+from Crypto.Hash import SHA256
+from enum import Enum
 
 import os
 import sqlite3
@@ -30,11 +31,30 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+class CategoriaIPTC(str, Enum):
+    artes_cultura = "Artes, cultura, entretenimiento y medios"
+    catastrofes = "Catástrofes y accidentes"
+    ciencia_tecnologia = "Ciencia y tecnología"
+    conflicto = "Conflicto, guerra y paz"
+    deporte = "Deporte"
+    crimen = "Crimen, ley y justicia"
+    economia = "Economía, negocios y finanzas"
+    educacion = "Educación"
+    medioambiente = "Medioambiente"
+    salud = "Salud"
+    interes_humano = "Interés humano"
+    trabajo = "Trabajo"
+    estilo_vida = "Estilo de vida y ocio"
+    politica = "Política"
+    religion = "Religión y creencias"
+    sociedad = "Sociedad"
+    clima = "Clima y tiempo"
+
 class AlertaSchema(BaseModel):
     nombre: str
     keyword: str
     categoria: str
-    usar_scraping: bool = False #Poner True si quieres más noticias pero tarda más en procesar
+    usar_scraping: bool = False
 
 class FuenteSchema(BaseModel):
     url: str

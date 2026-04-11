@@ -1,7 +1,10 @@
 import sqlite3
+import os
 
 def conectar():
-    return sqlite3.connect('newsradar.db')
+    # Buscamos la variable de entorno, si no existe, usamos el archivo local
+    db_path = os.getenv("DB_PATH", "newsradar.db")
+    return sqlite3.connect(db_path)
 
 def inicializar_db():
     conn = conectar()

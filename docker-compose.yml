@@ -1,13 +1,45 @@
+version: '3.8'
+
 services:
   backend:
     build: ./backend
     ports:
       - "8000:8000"
     volumes:
-      - ./frontend:/frontend  # <--- ESTA ES LA LÍNEA CLAVE
+      - ./frontend:/frontend # Tu configuración anterior
+      - sqlite_data:/app/data # Volumen compartido para la DB
+    environment:
+      - DB_PATH=/app/data/newsradar.db
+    depends_on:
+      - elasticsearch
+
+  worker:
+    build: ./backend
+    command: python worker.py # Ejecuta el worker en vez de FastAPI
+    volumes:
+      - sqlite_data:/app/data # Volumen compartido para la DB
+    environment:
+      - DB_PATH=/app/data/newsradar.db
+      - ES_HOST=http://elasticsearch:9200
+    depends_on:
+      - backend
+      - elasticsearch
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.12.0
+    ports:
+      - "9200:9200"
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false # Desactivamos HTTPS/Auth para entorno de desarrollo local
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m # Limitamos RAM para que no sature tu máquina
+
   frontend:
     build: ./frontend
     ports:
       - "8080:80"
     depends_on:
       - backend
+
+volumes:
+  sqlite_data:

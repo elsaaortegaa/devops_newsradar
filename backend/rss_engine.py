@@ -167,7 +167,7 @@ def procesar_rss_y_clasificar(keyword, categoria_alerta, usar_scraping= False):
                         "categoria": categoria_alerta
                     }
                     # Guardamos en la base de datos
-                    guardar_noticia_db(noticia['titulo'], noticia['link'], noticia['categoria'], noticia['resumen'])
+                    #guardar_noticia_db(noticia['titulo'], noticia['link'], noticia['categoria'], noticia['resumen'])
                     encontradas.append(noticia)
         except Exception as e:
             print(f"Error en {url}: {e}")
