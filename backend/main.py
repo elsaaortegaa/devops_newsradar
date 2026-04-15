@@ -229,8 +229,23 @@ def delete_account(data: LoginSchema):
     eliminar_usuario(data.user)
     return {"message": "Cuenta eliminada correctamente"}
 
+# -------------------------Alertas y notificaciones-------------------------
+@app.get("/alertas")
+def obtener_alertas():
+    conn = conectar()
+    cursor = conn.cursor()
+
+    cursor.execute("SELECT * FROM alertas")
+    alertas = cursor.fetchall()
+
+    conn.close()
+
+    return {"alertas": alertas}
+
+
 # --- SERVIDOR DE FRONTEND ---
 # Busca la carpeta 'frontend' un nivel arriba
 frontend_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "frontend"))
 app.mount("/", StaticFiles(directory=frontend_path, html=True), name="frontend")
 # --- Prueba ---
+

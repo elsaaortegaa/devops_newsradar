@@ -23,7 +23,7 @@ async function login() {
         const data = await res.json();
 
         if (!res.ok || data.error) {
-            mostrarError("Credenciales incorrectas");
+            mostrarError("Credenciales inválidas");
             return;
         }
 
@@ -190,21 +190,37 @@ function volverLogin() {
 function navegar(seccion) {
     const vResumen = document.getElementById("view-resumen");
     const vFuentes = document.getElementById("view-fuentes");
+    const vAlertas = document.getElementById("view-alertas");
+
     const bResumen = document.getElementById("btn-resumen");
     const bFuentes = document.getElementById("btn-fuentes");
+    const bAlertas = document.getElementById("btn-alertas");
 
+    // Ocultar todo
+    vResumen.classList.add("hidden");
+    vFuentes.classList.add("hidden");
+    vAlertas.classList.add("hidden");
+
+    // Reset botones
+    bResumen.className = "w-full text-left p-3 text-slate-400 hover:text-white transition";
+    bFuentes.className = "w-full text-left p-3 text-slate-400 hover:text-white transition";
+    bAlertas.className = "w-full text-left p-3 text-slate-400 hover:text-white transition";
+
+    // Mostrar seleccionado
     if (seccion === 'resumen') {
         vResumen.classList.remove("hidden");
-        vFuentes.classList.add("hidden");
         bResumen.className = "w-full text-left p-3 bg-blue-600 rounded-lg transition text-white";
-        bFuentes.className = "w-full text-left p-3 text-slate-400 hover:text-white transition";
-    } else {
+    }
+
+    if (seccion === 'fuentes') {
         vFuentes.classList.remove("hidden");
-        vResumen.classList.add("hidden");
         bFuentes.className = "w-full text-left p-3 bg-blue-600 rounded-lg transition text-white";
-        bResumen.className = "w-full text-left p-3 text-slate-400 hover:text-white transition";
-        // Cargar la lista de URLs al entrar
         obtenerFuentes();
+    }
+
+    if (seccion === 'alertas') {
+        vAlertas.classList.remove("hidden");
+        bAlertas.className = "w-full text-left p-3 bg-blue-600 rounded-lg transition text-white";
     }
 }
 

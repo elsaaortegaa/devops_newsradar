@@ -78,6 +78,7 @@
             <nav class="flex-1 p-4 space-y-2">
                 <button onclick="navegar('resumen')" id="btn-resumen" class="w-full text-left p-3 bg-blue-600 rounded-lg transition" data-key="nav_resumen">Resumen</button>
                 <button onclick="navegar('fuentes')" id="btn-fuentes" class="w-full text-left p-3 text-slate-400 hover:text-white transition" data-key="nav_fuentes">Fuentes RSS</button>
+                <button onclick="navegar('alertas')" id="btn-alertas" class="w-full text-left p-3 text-slate-400 hover:text-white transition" data-key="nav_alertas">Alertas</button>
             </nav>
             <div class="p-4 border-t border-slate-700 text-xs text-slate-500">
                 Inés | DevOps Project 2024
@@ -175,8 +176,15 @@
                     </div>
                 </div>
             </div>
+            <div id="view-alertas" class="hidden">
+                <h2 class="text-2xl font-bold mb-6 text-slate-800">Alertas</h2>
+
+                <div class="bg-white p-6 rounded-2xl shadow border">
+                    <p class="text-slate-500">Aquí irá la gestión de alertas...</p>
+                </div>
+            </div>
         </main>
     </div>
-    <script src="/script.js"></script>
+    <script src="/script.js?v=2"></script>
 </body>
 </html>
