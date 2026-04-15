@@ -5,6 +5,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi import HTTPException 
 from Crypto.Hash import SHA256
 from enum import Enum
+from database import conectar
 
 import os
 import sqlite3
@@ -111,7 +112,7 @@ def crear_alerta(a: AlertaSchema):
 
 @app.get("/usuarios")
 def ver_usuarios():
-    conn = sqlite3.connect("newsradar.db")
+    conn = conectar()
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM usuarios")
     data = cursor.fetchall()
@@ -120,7 +121,7 @@ def ver_usuarios():
 
 @app.post("/auth/login")
 def login(data: LoginSchema):
-    conn = sqlite3.connect("newsradar.db")
+    conn = conectar()
     cursor = conn.cursor()
 
     cursor.execute(
@@ -141,7 +142,7 @@ def login(data: LoginSchema):
 
 @app.post("/auth/register")
 def register(data: RegisterSchema):
-    conn = sqlite3.connect("newsradar.db")
+    conn = conectar()
     cursor = conn.cursor()
 
     cursor.execute("SELECT * FROM usuarios WHERE user=?", (data.user,))
@@ -159,7 +160,7 @@ def register(data: RegisterSchema):
 
 @app.post("/auth/reset-password")
 def reset_password(data: LoginSchema):
-    conn = sqlite3.connect("newsradar.db")
+    conn = conectar()
     cursor = conn.cursor()
 
     cursor.execute("SELECT * FROM usuarios WHERE user=?", (data.user,))
@@ -185,7 +186,7 @@ def reset_password(data: LoginSchema):
 
 @app.patch("/auth/change-email")
 def change_email(data: CambiarEmailSchema):
-    conn = sqlite3.connect("newsradar.db")
+    conn = conectar()
     cursor = conn.cursor()
     cursor.execute(
         "SELECT user FROM usuarios WHERE user=? AND password=?",
@@ -200,7 +201,7 @@ def change_email(data: CambiarEmailSchema):
 
 @app.patch("/auth/change-password")
 def change_password(data: CambiarPasswordSchema):
-    conn = sqlite3.connect("newsradar.db")
+    conn = conectar()
     cursor = conn.cursor()
     cursor.execute(
         "SELECT user FROM usuarios WHERE user=? AND password=?",
@@ -215,7 +216,7 @@ def change_password(data: CambiarPasswordSchema):
 
 @app.delete("/auth/delete-account")
 def delete_account(data: LoginSchema):
-    conn = sqlite3.connect("newsradar.db")
+    conn = conectar()
     cursor = conn.cursor()
     cursor.execute(
         "SELECT user FROM usuarios WHERE user=? AND password=?",
