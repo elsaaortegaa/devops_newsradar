@@ -1,5 +1,11 @@
 import sqlite3
 import os
+from Crypto.Hash import SHA256
+
+def hash_password(password):
+    h = SHA256.new()
+    h.update(password.encode())
+    return h.hexdigest()
 
 def conectar():
     # Buscamos la variable de entorno, si no existe, usamos el archivo local
@@ -22,7 +28,7 @@ def inicializar_db():
                       (user TEXT PRIMARY KEY, password TEXT, rol TEXT, email TEXT)''')
     
     # Usuario por defecto
-    cursor.execute("INSERT OR IGNORE INTO usuarios VALUES ('admin', '123', 'gestor', 'admin@example.com')")
+    cursor.execute("INSERT OR IGNORE INTO usuarios VALUES ('admin', ?, 'gestor', 'admin@example.com')", (hash_password("123"),))
     conn.commit()
     conn.close()
 

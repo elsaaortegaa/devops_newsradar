@@ -11,13 +11,14 @@ import os
 import sqlite3
 
 from rss_engine import procesar_rss_y_clasificar, FUENTES
-from database import inicializar_db, guardar_alerta_db, guardar_usuario, actualizar_email, actualizar_password, eliminar_usuario
+from database import inicializar_db, guardar_alerta_db, guardar_usuario, actualizar_email, actualizar_password, eliminar_usuario, hash_password
 from notifications import enviar_notificacion_simulada
 
 def hash_password(password):
     h = SHA256.new()
     h.update(password.encode())
     return h.hexdigest()
+
 
 app = FastAPI(title="NewsRadar API")
 
@@ -78,6 +79,11 @@ class CambiarEmailSchema(BaseModel):
 class CambiarPasswordSchema(BaseModel):
     user: str
     password_actual: str
+    nueva_password: str
+
+class ResetPasswordSchema(BaseModel):
+    user: str
+    email: str
     nueva_password: str
 
 # --- RUTAS DE LA API ---
@@ -160,19 +166,19 @@ def register(data: RegisterSchema):
     return {"message": "Usuario creado correctamente"}
 
 @app.post("/auth/reset-password")
-def reset_password(data: LoginSchema):
+def reset_password(data: ResetPasswordSchema):
     conn = conectar()
     cursor = conn.cursor()
 
-    cursor.execute("SELECT * FROM usuarios WHERE user=?", (data.user,))
+    cursor.execute("SELECT * FROM usuarios WHERE user=? AND email=?", (data.user, data.email))
     user = cursor.fetchone()
 
     if not user:
         conn.close()
-        return {"error": "Usuario no encontrado"}
+        return {"error": "Usuario o email no encontrado"}
 
     # Guardar nueva contraseña hasheada
-    nueva_hash = hash_password(data.password)
+    nueva_hash = hash_password(data.nueva_password)
 
     cursor.execute(
         "UPDATE usuarios SET password=? WHERE user=?",

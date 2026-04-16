@@ -142,10 +142,11 @@ function mostrarReset() {
 
 async function confirmarReset() {
     const user = document.getElementById("login-user").value;
+    const email = document.getElementById("register-email").value;
     const password = document.getElementById("new-password").value;
 
-    if (!user || !password) {
-        mostrarError("Introduce usuario y nueva contraseña");
+    if (!user || !email || !password) {
+        mostrarError("Introduce usuario, email y nueva contraseña");
         return;
     }
 
@@ -155,7 +156,7 @@ async function confirmarReset() {
             headers: {
                 "Content-Type": "application/json"
             },
-            body: JSON.stringify({ user, password })
+            body: JSON.stringify({ user:user, email:email, nueva_password: password })
         });
 
         const data = await res.json();
