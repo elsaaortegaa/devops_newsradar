@@ -152,12 +152,12 @@ def register(data: RegisterSchema):
     conn = conectar()
     cursor = conn.cursor()
 
-    cursor.execute("SELECT * FROM usuarios WHERE user=?", (data.user,))
+    cursor.execute("SELECT * FROM usuarios WHERE user=? OR email=?", (data.user, data.email))
     existe = cursor.fetchone()
-    conn.close()
+    
     if existe:
-
-        raise HTTPException(status_code=400, detail="El usuario ya existe")
+        conn.close()
+        raise HTTPException(status_code=400, detail="El usuario o email ya existen")
 
     conn.close()
 
