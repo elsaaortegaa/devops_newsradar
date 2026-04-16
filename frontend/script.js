@@ -241,7 +241,7 @@ async function obtenerFuentes() {
             tabla.innerHTML = data.fuentes.map(f => `
                 <tr class="hover:bg-slate-50 transition">
                     <td class="px-6 py-4"><span class="text-green-500 font-bold">● ACTIVE</span></td>
-                    <td class="px-6 py-4 truncate max-w-md">${f}</td>
+                    <td class="px-6 py-4 truncate max-w-md">${f.url}</td>
                 </tr>
             `).join("");
         }

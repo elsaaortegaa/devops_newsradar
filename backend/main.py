@@ -38,16 +38,6 @@ def enviar_email(destinatario, link):
 
 
 
-
-
-
-
-def hash_password(password):
-    h = SHA256.new()
-    h.update(password.encode())
-    return h.hexdigest()
-
-
 app = FastAPI(title="NewsRadar API")
 
 # Inicializar la base de datos SQLite al arrancar
