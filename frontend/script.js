@@ -314,7 +314,7 @@ function renderNoticias(noticias) {
 }
 
 
-// --- Parte de caragr alertas ---
+// --- Parte de cargar alertas ---
 
 async function cargarAlertas() {
     try {
