@@ -352,5 +352,54 @@ async function eliminarAlerta(id) {
     cargarAlertas();
 }
 
+
+//Parte de añadir alertas manualmente
+function abrirModal() {
+    document.getElementById("modal-alerta").classList.remove("hidden");
+}
+
+function cerrarModal() {
+    document.getElementById("modal-alerta").classList.add("hidden");
+}
+
+
+async function crearAlertaDesdeModal() {
+    const nombre = document.getElementById("modal-nombre").value;
+    const keyword = document.getElementById("modal-keyword").value;
+    const categoria = document.getElementById("modal-categoria").value;
+
+    if (!nombre || !keyword) {
+        alert("Completa todos los campos");
+        return;
+    }
+
+    try {
+        const res = await fetch(`${API_URL}/alertas`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                nombre,
+                keyword,
+                categoria
+            })
+        });
+
+        const data = await res.json();
+
+        if (data.error) {
+            alert(data.error);
+            return;
+        }
+
+        cerrarModal();
+        cargarAlertas(); // refresca tabla
+
+    } catch (e) {
+        alert("Error al crear alerta");
+    }
+}
+
 // Carga inicial al abrir la web
 window.onload = iniciarApp;
