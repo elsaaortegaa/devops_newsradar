@@ -177,14 +177,28 @@
                 </div>
             </div>
             <div id="view-alertas" class="hidden">
-                <h2 class="text-2xl font-bold mb-6 text-slate-800">Alertas</h2>
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-bold text-slate-800">Gestión de Alertas</h2>
 
-                <div class="bg-white p-6 rounded-2xl shadow border">
-                    <p class="text-slate-500">Aquí irá la gestión de alertas...</p>
+                    <button onclick="abrirModal()" 
+                        class="bg-black text-white px-4 py-2 rounded hover:bg-gray-800">
+                        + Nueva alerta
+                    </button>
                 </div>
+                <table class="w-full bg-white rounded-xl shadow overflow-hidden">
+                    <thead class="bg-slate-900 text-white text-sm">
+                        <tr>
+                            <th class="p-3 text-left">Nombre de la Alerta</th>
+                            <th class="p-3 text-left">Keyword</th>
+                            <th class="p-3 text-left">Categoría</th>
+                            <th class="p-3 text-left">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabla-alertas-body"></tbody>
+                </table>
             </div>
         </main>
     </div>
-    <script src="/script.js?v=2"></script>
+    <script src="/script.js?v=4"></script>
 </body>
 </html>

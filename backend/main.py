@@ -98,7 +98,7 @@ def añadir_fuente(f: FuenteSchema):
 @app.post("/alertas")
 def crear_alerta(a: AlertaSchema):
     """Procesa la búsqueda usando IA y guarda los resultados"""
-    guardar_alerta_db(a.nombre, a.keyword, a.categoria)
+    creada = guardar_alerta_db(a.nombre, a.keyword, a.categoria)
     noticias, terminos = procesar_rss_y_clasificar(a.keyword, a.categoria, a.usar_scraping  )
     
     # Objetivo 3: Notificaciones
@@ -106,6 +106,7 @@ def crear_alerta(a: AlertaSchema):
     
     return {
         "status": "ok", 
+        "ya_existia": not creada,
         "noticias_detectadas": noticias, 
         "terminos_ia": terminos
     }
@@ -242,6 +243,17 @@ def obtener_alertas():
 
     return {"alertas": alertas}
 
+@app.delete("/alertas/{alerta_id}")
+def eliminar_alerta(alerta_id: int):
+    conn = conectar()
+    cursor = conn.cursor()
+
+    cursor.execute("DELETE FROM alertas WHERE id=?", (alerta_id,))
+    conn.commit()
+
+    conn.close()
+
+    return {"message": "Alerta eliminada correctamente"}
 
 # --- SERVIDOR DE FRONTEND ---
 # Busca la carpeta 'frontend' un nivel arriba

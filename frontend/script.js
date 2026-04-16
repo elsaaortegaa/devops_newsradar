@@ -23,7 +23,7 @@ async function login() {
         const data = await res.json();
 
         if (!res.ok || data.error) {
-            mostrarError("Credenciales inválidas");
+            mostrarError("Credenciales incorrectas");
             return;
         }
 
@@ -221,6 +221,7 @@ function navegar(seccion) {
     if (seccion === 'alertas') {
         vAlertas.classList.remove("hidden");
         bAlertas.className = "w-full text-left p-3 bg-blue-600 rounded-lg transition text-white";
+        cargarAlertas();
     }
 }
 
@@ -310,6 +311,45 @@ function renderNoticias(noticias) {
             <a href="${n.link || '#'}" target="_blank" class="text-blue-500 text-[10px] font-bold uppercase tracking-widest hover:underline">Leer Fuente →</a>
         </div>
     `).join("");
+}
+
+
+// --- Parte de caragr alertas ---
+
+async function cargarAlertas() {
+    try {
+        const res = await fetch(`${API_URL}/alertas`);
+        const data = await res.json();
+
+        const tabla = document.getElementById("tabla-alertas-body");
+
+        tabla.innerHTML = data.alertas.map(a => `
+            <tr class="border-b hover:bg-slate-50">
+                <td class="p-3">
+                    <div class="font-semibold">${a[1]}</div>
+                    <div class="text-xs text-gray-400">ID: ${a[0]}</div>
+                </td>
+                <td class="p-3">${a[2]}</td>
+                <td class="p-3 text-blue-600 font-bold">${a[3]}</td>
+                <td class="p-3">
+                    <button onclick="eliminarAlerta(${a[0]})" class="text-red-500 hover:text-red-700">
+                        <i class="fa-solid fa-trash"></i>
+                    </button>
+                </td>
+            </tr>
+        `).join("");
+
+    } catch (e) {
+        console.error("Error cargando alertas:", e);
+    }
+}
+
+async function eliminarAlerta(id) {
+    await fetch(`${API_URL}/alertas/${id}`, {
+        method: "DELETE"
+    });
+
+    cargarAlertas();
 }
 
 // Carga inicial al abrir la web
