@@ -166,7 +166,7 @@ async function confirmarReset() {
             return;
         }
 
-        mostrarError("Contraseña actualizada correctamente");
+        mostrarError("Confirme el email para actualizar la contraseña");
 
     } catch (e) {
         mostrarError("Error de conexión");

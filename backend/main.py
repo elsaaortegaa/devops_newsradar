@@ -14,6 +14,34 @@ from rss_engine import procesar_rss_y_clasificar, FUENTES
 from database import inicializar_db, guardar_alerta_db, guardar_usuario, actualizar_email, actualizar_password, eliminar_usuario, hash_password
 from notifications import enviar_notificacion_simulada
 
+#-- mail verificación
+import uuid
+import smtplib
+from email.mime.text import MIMEText
+reset_tokens = {}
+
+def enviar_email(destinatario, link):
+    remitente = "tucuenta@gmail.com"
+    password = "Copia tu password generado en el siguiente enlace"#https://myaccount.google.com/apppasswords
+
+    mensaje = MIMEText(f"Pulsa aquí para confirmar el cambio de contraseña:\n{link}")
+    mensaje["Subject"] = "Cambio de contraseña NEWSRADAR"
+    mensaje["From"] = remitente
+    mensaje["To"] = destinatario
+
+    servidor = smtplib.SMTP("smtp.gmail.com", 587)
+    servidor.starttls()
+    servidor.login(remitente, password)
+    servidor.send_message(mensaje)
+    servidor.quit()
+#-- mail verificación
+
+
+
+
+
+
+
 def hash_password(password):
     h = SHA256.new()
     h.update(password.encode())
@@ -176,20 +204,38 @@ def reset_password(data: ResetPasswordSchema):
     if not user:
         conn.close()
         return {"error": "Usuario o email no encontrado"}
-
-    # Guardar nueva contraseña hasheada
-    nueva_hash = hash_password(data.nueva_password)
-
-    cursor.execute(
-        "UPDATE usuarios SET password=? WHERE user=?",
-        (nueva_hash, data.user)
-    )
-
-    conn.commit()
+    
     conn.close()
+    # Generar token único
+    token = str(uuid.uuid4())
 
-    return {"message": "Contraseña actualizada"}
+    # Guardar temporalmente
+    reset_tokens[token] = {
+        "user": data.user,
+        "password": hash_password(data.nueva_password)
+    }
 
+    # Crear link
+    link = f"http://127.0.0.1:8000/auth/confirm-reset?token={token}"
+
+    # Enviar email
+    enviar_email(data.email, link)
+
+    return {"message": "Revisa tu email para confirmar el cambio"}
+
+@app.get("/auth/confirm-reset")
+def confirmar_reset(token: str):
+    data = reset_tokens.get(token)
+
+    if not data:
+        return {"error": "Token inválido"}
+
+    actualizar_password(data["user"], data["password"])
+
+    # eliminar token (para que no se reutilice)
+    del reset_tokens[token]
+
+    return {"message": "Contraseña actualizada correctamente. Ya puedes iniciar sesión."}
 
 @app.patch("/auth/change-email")
 def change_email(data: CambiarEmailSchema):
