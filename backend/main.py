@@ -74,6 +74,7 @@ class AlertaSchema(BaseModel):
     nombre: str
     keyword: str
     categoria: str
+    user: str 
     usar_scraping: bool = False
 
 class FuenteSchema(BaseModel):
@@ -122,7 +123,7 @@ def añadir_fuente(f: FuenteSchema):
 @app.post("/alertas")
 def crear_alerta(a: AlertaSchema):
     """Procesa la búsqueda usando IA y guarda los resultados"""
-    creada = guardar_alerta_db(a.nombre, a.keyword, a.categoria)
+    creada = guardar_alerta_db(a.nombre, a.keyword, a.categoria, a.user)
     noticias, terminos = procesar_rss_y_clasificar(a.keyword, a.categoria, a.usar_scraping  )
     
     # Objetivo 3: Notificaciones
@@ -274,11 +275,11 @@ def delete_account(data: LoginSchema):
 
 # -------------------------Alertas y notificaciones-------------------------
 @app.get("/alertas")
-def obtener_alertas():
+def obtener_alertas(user: str):
     conn = conectar()
     cursor = conn.cursor()
 
-    cursor.execute("SELECT * FROM alertas")
+    cursor.execute("SELECT * FROM alertas WHERE user=?", (user,))
     alertas = cursor.fetchall()
 
     conn.close()

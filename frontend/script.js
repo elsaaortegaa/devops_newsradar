@@ -271,13 +271,14 @@ async function añadirFuente() {
 async function activarRadar() {
     const keyword = document.getElementById("input-keyword").value;
     const categoria = document.getElementById("select-iptc").value;
+    const user = localStorage.getItem("user");
     if (!keyword) return;
 
     try {
         const res = await fetch(`${API_URL}/alertas`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ nombre: "Radar Manual", keyword, categoria })
+            body: JSON.stringify({ nombre: "Radar Manual", keyword, categoria, user})
         });
         const data = await res.json();
 
@@ -319,16 +320,19 @@ function renderNoticias(noticias) {
 
 async function cargarAlertas() {
     try {
-        const res = await fetch(`${API_URL}/alertas`);
+        const user = localStorage.getItem("user"); 
+
+        const res = await fetch(`${API_URL}/alertas?user=${user}`); 
+
         const data = await res.json();
 
         const tabla = document.getElementById("tabla-alertas-body");
 
-        tabla.innerHTML = data.alertas.map(a => `
+        tabla.innerHTML = data.alertas.map((a, index) => `
             <tr class="border-b hover:bg-slate-50">
                 <td class="p-3">
                     <div class="font-semibold">${a[1]}</div>
-                    <div class="text-xs text-gray-400">ID: ${a[0]}</div>
+                     <div class="text-xs text-gray-400">ID Alerta ${index + 1}</div>
                 </td>
                 <td class="p-3">${a[2]}</td>
                 <td class="p-3 text-blue-600 font-bold">${a[3]}</td>
@@ -368,6 +372,7 @@ async function crearAlertaDesdeModal() {
     const nombre = document.getElementById("modal-nombre").value;
     const keyword = document.getElementById("modal-keyword").value;
     const categoria = document.getElementById("modal-categoria").value;
+    const user = localStorage.getItem("user");
 
     if (!nombre || !keyword) {
         alert("Completa todos los campos");
@@ -383,7 +388,8 @@ async function crearAlertaDesdeModal() {
             body: JSON.stringify({
                 nombre,
                 keyword,
-                categoria
+                categoria,
+                user
             })
         });
 

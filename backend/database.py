@@ -18,7 +18,7 @@ def inicializar_db():
     # Tabla de Alertas
     cursor.execute('''CREATE TABLE IF NOT EXISTS alertas 
                       (id INTEGER PRIMARY KEY AUTOINCREMENT, 
-                       nombre TEXT, keyword TEXT, categoria TEXT, UNIQUE(keyword, categoria))''')
+                       nombre TEXT, keyword TEXT, categoria TEXT, user TEXT, UNIQUE(keyword, categoria, user))''')
     # Tabla de Noticias Almacenadas
     cursor.execute('''CREATE TABLE IF NOT EXISTS noticias 
                       (id INTEGER PRIMARY KEY AUTOINCREMENT, 
@@ -32,12 +32,12 @@ def inicializar_db():
     conn.commit()
     conn.close()
 
-def guardar_alerta_db(nombre, keyword, categoria):
+def guardar_alerta_db(nombre, keyword, categoria, user):
     conn = conectar()
     cursor = conn.cursor()
     try:
-        cursor.execute("INSERT INTO alertas (nombre, keyword, categoria) VALUES (?, ?, ?)", 
-                    (nombre, keyword, categoria))
+        cursor.execute("INSERT INTO alertas (nombre, keyword, categoria, user) VALUES (?, ?, ?, ?)", 
+                    (nombre, keyword, categoria, user))
         conn.commit()
         return True
     except sqlite3.IntegrityError: #Si ya existe la alerta
