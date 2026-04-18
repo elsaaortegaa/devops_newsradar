@@ -1,8 +1,10 @@
 import time
 import os
+import sys
 from elasticsearch import Elasticsearch
 from database import conectar
 from rss_engine import procesar_rss_y_clasificar
+from notifications import enviar_notificacion_simulada
 
 # Conexión a Elasticsearch mediante variable de entorno (por defecto localhost)
 ES_HOST = os.getenv("ES_HOST", "http://localhost:9200")
@@ -25,7 +27,7 @@ def setup_elasticsearch():
         
     if not listo:
         print("Error: Elasticsearch no ha respondido después de varios intentos.")
-        return # Evitamos que el código siga y se estrelle
+        sys.exit(1)
         
     index_name = "noticias"
     
@@ -64,12 +66,24 @@ def run_worker():
             noticias, _ = procesar_rss_y_clasificar(keyword, categoria)
 
             if noticias:
+                noticias_nuevas_count = 0  # Contador para saber cuántas son realmente nuevas
+
                 for noticia in noticias:
-                    # Guardamos en Elasticsearch. Usamos el link como ID para evitar duplicados.
-                    es.index(index="noticias", id=noticia["link"], document=noticia)
-                print(f"   Guardadas {len(noticias)} noticias en Elasticsearch.")
+                    # Comprobamos si el ID (el link) ya existe en Elasticsearch
+                    if not es.exists(index="noticias", id=noticia["link"]):
+                        # ¡Es una noticia nueva! La guardamos
+                        es.index(index="noticias", id=noticia["link"], document=noticia)
+                        noticias_nuevas_count += 1 # Sumamos 1 al contador
+                
+                # Resumen en la consola del backend
+                print(f"   Guardadas {noticias_nuevas_count} noticias NUEVAS de {len(noticias)} detectadas en el RSS.")
+
+                # Si hemos encontrado al menos una noticia nueva, enviamos la notificación
+                if noticias_nuevas_count > 0:
+                    enviar_notificacion_simulada(nombre, noticias_nuevas_count)
+                    
             else:
-                print("   No hay noticias nuevas para esta alerta.")
+                print("   No se han encontrado noticias en el RSS para esta alerta.")
 
         print("Worker: Ciclo terminado. Durmiendo 60 segundos...")
         time.sleep(60)
