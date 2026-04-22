@@ -142,10 +142,11 @@ function mostrarReset() {
 
 async function confirmarReset() {
     const user = document.getElementById("login-user").value;
+    const email = document.getElementById("register-email").value;
     const password = document.getElementById("new-password").value;
 
-    if (!user || !password) {
-        mostrarError("Introduce usuario y nueva contraseña");
+    if (!user || !email || !password) {
+        mostrarError("Introduce usuario, email y nueva contraseña");
         return;
     }
 
@@ -155,7 +156,7 @@ async function confirmarReset() {
             headers: {
                 "Content-Type": "application/json"
             },
-            body: JSON.stringify({ user, password })
+            body: JSON.stringify({ user:user, email:email, nueva_password: password })
         });
 
         const data = await res.json();
@@ -165,7 +166,7 @@ async function confirmarReset() {
             return;
         }
 
-        mostrarError("Contraseña actualizada correctamente");
+        mostrarError("Confirme el email para actualizar la contraseña");
 
     } catch (e) {
         mostrarError("Error de conexión");
@@ -190,21 +191,38 @@ function volverLogin() {
 function navegar(seccion) {
     const vResumen = document.getElementById("view-resumen");
     const vFuentes = document.getElementById("view-fuentes");
+    const vAlertas = document.getElementById("view-alertas");
+
     const bResumen = document.getElementById("btn-resumen");
     const bFuentes = document.getElementById("btn-fuentes");
+    const bAlertas = document.getElementById("btn-alertas");
 
+    // Ocultar todo
+    vResumen.classList.add("hidden");
+    vFuentes.classList.add("hidden");
+    vAlertas.classList.add("hidden");
+
+    // Reset botones
+    bResumen.className = "w-full text-left p-3 text-slate-400 hover:text-white transition";
+    bFuentes.className = "w-full text-left p-3 text-slate-400 hover:text-white transition";
+    bAlertas.className = "w-full text-left p-3 text-slate-400 hover:text-white transition";
+
+    // Mostrar seleccionado
     if (seccion === 'resumen') {
         vResumen.classList.remove("hidden");
-        vFuentes.classList.add("hidden");
         bResumen.className = "w-full text-left p-3 bg-blue-600 rounded-lg transition text-white";
-        bFuentes.className = "w-full text-left p-3 text-slate-400 hover:text-white transition";
-    } else {
+    }
+
+    if (seccion === 'fuentes') {
         vFuentes.classList.remove("hidden");
-        vResumen.classList.add("hidden");
         bFuentes.className = "w-full text-left p-3 bg-blue-600 rounded-lg transition text-white";
-        bResumen.className = "w-full text-left p-3 text-slate-400 hover:text-white transition";
-        // Cargar la lista de URLs al entrar
         obtenerFuentes();
+    }
+
+    if (seccion === 'alertas') {
+        vAlertas.classList.remove("hidden");
+        bAlertas.className = "w-full text-left p-3 bg-blue-600 rounded-lg transition text-white";
+        cargarAlertas();
     }
 }
 
@@ -223,7 +241,7 @@ async function obtenerFuentes() {
             tabla.innerHTML = data.fuentes.map(f => `
                 <tr class="hover:bg-slate-50 transition">
                     <td class="px-6 py-4"><span class="text-green-500 font-bold">● ACTIVE</span></td>
-                    <td class="px-6 py-4 truncate max-w-md">${f}</td>
+                    <td class="px-6 py-4 truncate max-w-md">${f.url}</td>
                 </tr>
             `).join("");
         }
@@ -253,13 +271,14 @@ async function añadirFuente() {
 async function activarRadar() {
     const keyword = document.getElementById("input-keyword").value;
     const categoria = document.getElementById("select-iptc").value;
+    const user = localStorage.getItem("user");
     if (!keyword) return;
 
     try {
         const res = await fetch(`${API_URL}/alertas`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ nombre: "Radar Manual", keyword, categoria })
+            body: JSON.stringify({ nombre: "Radar Manual", keyword, categoria, user})
         });
         const data = await res.json();
 
@@ -294,6 +313,99 @@ function renderNoticias(noticias) {
             <a href="${n.link || '#'}" target="_blank" class="text-blue-500 text-[10px] font-bold uppercase tracking-widest hover:underline">Leer Fuente →</a>
         </div>
     `).join("");
+}
+
+
+// --- Parte de cargar alertas ---
+
+async function cargarAlertas() {
+    try {
+        const user = localStorage.getItem("user"); 
+
+        const res = await fetch(`${API_URL}/alertas?user=${user}`); 
+
+        const data = await res.json();
+
+        const tabla = document.getElementById("tabla-alertas-body");
+
+        tabla.innerHTML = data.alertas.map((a, index) => `
+            <tr class="border-b hover:bg-slate-50">
+                <td class="p-3">
+                    <div class="font-semibold">${a[1]}</div>
+                     <div class="text-xs text-gray-400">ID Alerta ${index + 1}</div>
+                </td>
+                <td class="p-3">${a[2]}</td>
+                <td class="p-3 text-blue-600 font-bold">${a[3]}</td>
+                <td class="p-3">
+                    <button onclick="eliminarAlerta(${a[0]})" class="text-red-500 hover:text-red-700">
+                        <i class="fa-solid fa-trash"></i>
+                    </button>
+                </td>
+            </tr>
+        `).join("");
+
+    } catch (e) {
+        console.error("Error cargando alertas:", e);
+    }
+}
+
+async function eliminarAlerta(id) {
+    await fetch(`${API_URL}/alertas/${id}`, {
+        method: "DELETE"
+    });
+
+    cargarAlertas();
+}
+
+
+//Parte de añadir alertas manualmente
+function abrirModal() {
+    document.getElementById("modal-alerta").classList.remove("hidden");
+}
+
+function cerrarModal() {
+    document.getElementById("modal-alerta").classList.add("hidden");
+}
+
+
+async function crearAlertaDesdeModal() {
+    const nombre = document.getElementById("modal-nombre").value;
+    const keyword = document.getElementById("modal-keyword").value;
+    const categoria = document.getElementById("modal-categoria").value;
+    const user = localStorage.getItem("user");
+
+    if (!nombre || !keyword) {
+        alert("Completa todos los campos");
+        return;
+    }
+
+    try {
+        const res = await fetch(`${API_URL}/alertas`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                nombre,
+                keyword,
+                categoria,
+                user
+            })
+        });
+
+        const data = await res.json();
+
+        if (data.error) {
+            alert(data.error);
+            return;
+        }
+
+        cerrarModal();
+        cargarAlertas(); // refresca tabla
+
+    } catch (e) {
+        alert("Error al crear alerta");
+    }
 }
 
 // Carga inicial al abrir la web

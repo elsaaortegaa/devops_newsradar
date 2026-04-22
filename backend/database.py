@@ -1,7 +1,16 @@
 import sqlite3
+import os
+from Crypto.Hash import SHA256
+
+def hash_password(password):
+    h = SHA256.new()
+    h.update(password.encode())
+    return h.hexdigest()
 
 def conectar():
-    return sqlite3.connect('newsradar.db')
+    # Buscamos la variable de entorno, si no existe, usamos el archivo local
+    db_path = os.getenv("DB_PATH", "newsradar.db")
+    return sqlite3.connect(db_path)
 
 def inicializar_db():
     conn = conectar()
@@ -9,7 +18,7 @@ def inicializar_db():
     # Tabla de Alertas
     cursor.execute('''CREATE TABLE IF NOT EXISTS alertas 
                       (id INTEGER PRIMARY KEY AUTOINCREMENT, 
-                       nombre TEXT, keyword TEXT, categoria TEXT)''')
+                       nombre TEXT, keyword TEXT, categoria TEXT, user TEXT, UNIQUE(keyword, categoria, user))''')
     # Tabla de Noticias Almacenadas
     cursor.execute('''CREATE TABLE IF NOT EXISTS noticias 
                       (id INTEGER PRIMARY KEY AUTOINCREMENT, 
@@ -19,17 +28,22 @@ def inicializar_db():
                       (user TEXT PRIMARY KEY, password TEXT, rol TEXT, email TEXT)''')
     
     # Usuario por defecto
-    cursor.execute("INSERT OR IGNORE INTO usuarios VALUES ('admin', '123', 'gestor', 'admin@example.com')")
+    cursor.execute("INSERT OR IGNORE INTO usuarios VALUES ('admin', ?, 'gestor', 'admin@example.com')", (hash_password("123"),))
     conn.commit()
     conn.close()
 
-def guardar_alerta_db(nombre, keyword, categoria):
+def guardar_alerta_db(nombre, keyword, categoria, user):
     conn = conectar()
     cursor = conn.cursor()
-    cursor.execute("INSERT INTO alertas (nombre, keyword, categoria) VALUES (?, ?, ?)", 
-                   (nombre, keyword, categoria))
-    conn.commit()
-    conn.close()
+    try:
+        cursor.execute("INSERT INTO alertas (nombre, keyword, categoria, user) VALUES (?, ?, ?, ?)", 
+                    (nombre, keyword, categoria, user))
+        conn.commit()
+        return True
+    except sqlite3.IntegrityError: #Si ya existe la alerta
+        return False
+    finally:
+        conn.close()
 
 def guardar_noticia_db(titulo, link, categoria, resumen):
     conn = conectar()
@@ -48,5 +62,26 @@ def guardar_usuario(user, password, rol, email):
         (user, password, rol, email)
     )
 
+    conn.commit()
+    conn.close()
+
+def actualizar_email(user, nuevo_email):
+    conn = conectar()
+    cursor = conn.cursor()
+    cursor.execute("UPDATE usuarios SET email=? WHERE user=?", (nuevo_email, user))
+    conn.commit()
+    conn.close()
+
+def actualizar_password(user, nueva_password_hash):
+    conn = conectar()
+    cursor = conn.cursor()
+    cursor.execute("UPDATE usuarios SET password=? WHERE user=?", (nueva_password_hash, user))
+    conn.commit()
+    conn.close()
+
+def eliminar_usuario(user):
+    conn = conectar()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM usuarios WHERE user=?", (user,))
     conn.commit()
     conn.close()

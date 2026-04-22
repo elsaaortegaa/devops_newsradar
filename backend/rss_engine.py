@@ -6,18 +6,32 @@ from bs4 import BeautifulSoup
 from database import guardar_noticia_db, inicializar_db
 inicializar_db()
 # Lista de fuentes con URLs directas y estables
+"""
 FUENTES = [
     "https://www.rtve.es/rss/temas/noticias.xml",#no funciona
-    "https://elpais.com/rss/elpais/portada.xml",#general supongo
+    "https://elpais.com/rss/elpais/portada.xml",#general/politica
     "https://www.abc.es/rss/2.0/espana/",#politica
     "https://www.europapress.es/rss/rss.aspx?ch=00066",#politica
     "https://www.elconfidencial.com/rss/",#Todos los bloques
     "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/economia/portada",#economia
     "https://www.abc.es/rss/2.0/economia/",#economia
     "https://rss.elconfidencial.com/economia/"#economia
-
 ]
-# He mejorado tod y creo que hay cosas que no hace falta en la persona A, lo que he entendido de la parte si piensas que hay algo no te cuadra o que se pueda hacer:
+"""
+
+FUENTES = [
+    {"url": "https://www.rtve.es/rss/temas/noticias.xml", "categoria": "general"},
+    {"url": "https://www.elconfidencial.com/rss/", "categoria": "general"},
+    {"url": "https://elpais.com/rss/elpais/portada.xml", "categoria": "politica"},
+    {"url": "https://www.abc.es/rss/2.0/espana/", "categoria": "politica"},
+    {"url": "https://www.europapress.es/rss/rss.aspx?ch=00066", "categoria": "politica"},
+    {"url": "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/economia/portada", "categoria": "economia"},
+    {"url": "https://www.abc.es/rss/2.0/economia/", "categoria": "economia"},
+    {"url": "https://rss.elconfidencial.com/economia/", "categoria": "economia"}
+]
+
+
+# He mejorado todo y creo que hay cosas que no hace falta en la persona A, lo que he entendido de la parte si piensas que hay algo no te cuadra o que se pueda hacer:
 # Cosas que he hecho y que faltan: 
 # 1. Identificación de selectores DOM
 # Se realiza mediante BeautifulSoup extrayendo el contenido principal de las noticias.
@@ -76,7 +90,7 @@ def obtener_contenido_noticia(url):
            "User-Agent": random.choice(USER_AGENTS)
        }
        response = requests.get(url, headers=headers, timeout=5)
-
+       response.raise_for_status()
 
        soup = BeautifulSoup(response.text, "html.parser")
 
@@ -103,12 +117,16 @@ def obtener_sinonimos_ia(keyword):
     # Siempre devolvemos la palabra en minúsculas y sus sinónimos
     kw = keyword.lower().strip()
     return [kw] + contexto_ia.get(kw, [])
-
-def procesar_rss_y_clasificar(keyword, categoria_alerta):
+#Poner usar_scraping=False si quieres más noticias pero tarda más en procesar
+def procesar_rss_y_clasificar(keyword, categoria_alerta, usar_scraping= False):
     encontradas = []
     terminos_ia = obtener_sinonimos_ia(keyword)
     
-    for url in FUENTES:
+    for fuente in FUENTES:
+        url = fuente["url"]
+        categoria_fuente = fuente["categoria"]
+        if categoria_alerta.lower() != categoria_fuente:
+            continue
         try:
             # rotación de User-Agent para que los periódicos no nos bloqueen como "bot"
             headers_simulado = random.choice(USER_AGENTS)
@@ -131,10 +149,11 @@ def procesar_rss_y_clasificar(keyword, categoria_alerta):
                 
                 texto_busqueda = (t + " " + r_limpio).lower()
                 
-
-                contenido_web = obtener_contenido_noticia(l)
-                #Evitar footer y contenido basura del url
-                contenido_web = contenido_web[:1000]
+                contenido_web = ""
+                if usar_scraping:
+                    contenido_web = obtener_contenido_noticia(l)
+                    #Evitar footer y contenido basura del url
+                    contenido_web = contenido_web[:1000]
 
                 texto_total = texto_busqueda + " " + contenido_web
 
@@ -148,10 +167,9 @@ def procesar_rss_y_clasificar(keyword, categoria_alerta):
                         "categoria": categoria_alerta
                     }
                     # Guardamos en la base de datos
-                    guardar_noticia_db(noticia['titulo'], noticia['link'], noticia['categoria'], noticia['resumen'])
+                    #guardar_noticia_db(noticia['titulo'], noticia['link'], noticia['categoria'], noticia['resumen'])
                     encontradas.append(noticia)
         except Exception as e:
             print(f"Error en {url}: {e}")
             continue
-            
     return encontradas, terminos_ia
