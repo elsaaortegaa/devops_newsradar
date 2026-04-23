@@ -9,7 +9,8 @@ from notifications import enviar_notificacion_simulada
 ES_HOST = os.getenv("ES_HOST", "http://localhost:9200")
 es = Elasticsearch(
     ES_HOST,
-    request_timeout=5
+    request_timeout=5,
+    headers={"Accept": "application/vnd.elasticsearch+json; compatible-with=8"}
 )
 
 def setup_elasticsearch():
@@ -46,7 +47,7 @@ def setup_elasticsearch():
     }
     
     if not es.indices.exists(index=index_name):
-        es.indices.create(index=index_name, body=mapping)
+        es.indices.create(index=index_name, mappings=mapping["mappings"])
         print(f"Worker: Índice '{index_name}' creado.", flush=True)
 
 def run_worker():
