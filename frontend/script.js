@@ -1,4 +1,6 @@
-const API_URL = "http://127.0.0.1:8000";
+// Si el frontend es servido por el mismo backend, podemos usar una ruta relativa.
+// Esto hace que el código funcione tanto en local como en Docker sin cambiar la IP.
+const API_URL = window.location.origin;
 
 // --- 1. INICIO Y GESTIÓN DE SESIÓN ---
 document.addEventListener("DOMContentLoaded", () => {

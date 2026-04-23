@@ -16,9 +16,9 @@ Los ASR (Architecturally Significant Requirements) son aquellos requisitos que t
 
 El proyecto implementa una **Arquitectura basada en Microservicios (Contenedores)** con un patrón Cliente-Servidor clásico. 
 
-Todo el entorno está orquestado mediante Docker Compose, el cual levanta dos servicios principales conectados a través de una red interna:
-1.  **Frontend:** Un contenedor encargado de servir la interfaz de usuario, exponiendo el servicio en el puerto `8080` de la máquina host.
-2.  **Backend:** Un contenedor desarrollado en Python que expone una API en el puerto `8000` (utilizando Uvicorn). Este backend procesa las peticiones del frontend, gestiona la lógica de negocio a través de `rss_engine.py` y se comunica con la base de datos.
+Todo el entorno está orquestado mediante Docker Compose. El servicio principal es el **Backend**, desarrollado en Python (FastAPI), que expone tanto la API como la interfaz de usuario (Frontend) en el puerto `8000`.
+
+El sistema incluye un **Worker** para el procesamiento asíncrono y **Elasticsearch** para la indexación y búsqueda avanzada de noticias.
 
 ## 3. Registros de Decisiones Arquitectónicas (ADR)
 
@@ -39,10 +39,10 @@ El siguiente diagrama ilustra los componentes del sistema y cómo interactúan e
 
 ```mermaid
 graph TD
-    Client[Navegador / Usuario] -->|HTTP:8080| Frontend[Contenedor Frontend]
-    Frontend -->|Peticiones HTTP:8000| Backend[Contenedor Backend API]
+    Client[Navegador / Usuario] -->|HTTP:8000| Backend[Contenedor Backend]
     
-    subgraph Backend Container
+    subgraph "Contenedor Backend (FastAPI)"
+        Backend --> Static[Servidor de Estáticos /Frontend]
         Backend --> Uvicorn[Servidor Uvicorn]
         Uvicorn --> API[Aplicación FastAPI/Python]
         API --- DB[(Base de Datos SQLite)]
