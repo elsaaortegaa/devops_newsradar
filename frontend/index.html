@@ -270,87 +270,8 @@
                     </div>
                 </div>
             </div>
-            <div id="view-alertas" class="hidden">
-                <div class="flex justify-between items-center mb-6">
-                    <h2 class="text-2xl font-bold text-slate-800">Gestión de Alertas</h2>
-
-                    <button onclick="abrirModal()" 
-                        class="bg-black text-white px-4 py-2 rounded hover:bg-gray-800">
-                        + Nueva alerta
-                    </button>
-                </div>
-                <table class="w-full bg-white rounded-xl shadow overflow-hidden">
-                    <thead class="bg-slate-900 text-white text-sm">
-                        <tr>
-                            <th class="p-3 text-left">Nombre de la Alerta</th>
-                            <th class="p-3 text-left">Keyword</th>
-                            <th class="p-3 text-left">Categoría</th>
-                            <th class="p-3 text-left">Acciones</th>
-                        </tr>
-                    </thead>
-                    <tbody id="tabla-alertas-body"></tbody>
-                </table>
-            </div>
         </main>
     </div>
-<<<<<<< HEAD
-    <div id="modal-alerta" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
-
-        <div class="bg-white w-[500px] rounded shadow-lg">
-
-            <!-- HEADER -->
-            <div class="bg-black text-white px-6 py-3 flex justify-between items-center">
-                <span class="font-bold tracking-wide">CREAR NUEVA ALERTA</span>
-                <button onclick="cerrarModal()">✕</button>
-            </div>
-
-            <!-- BODY -->
-            <div class="p-6 space-y-4">
-
-                <!-- NOMBRE -->
-                <div>
-                    <label class="text-xs text-gray-500">Nombre de la alerta</label>
-                    <input id="modal-nombre" 
-                        class="w-full border p-2 mt-1"
-                        placeholder="Ej: Tendencias tech 2024">
-                </div>
-
-                <!-- KEYWORD -->
-                <div>
-                    <label class="text-xs text-gray-500">Keyword</label>
-                    <input id="modal-keyword" 
-                        class="w-full border p-2 mt-1"
-                        placeholder="Ej: IA, robots, chips">
-                </div>
-
-                <!-- CATEGORÍA -->
-                <div>
-                    <label class="text-xs text-gray-500">Categoría</label>
-                    <select id="modal-categoria" class="w-full border p-2 mt-1">
-                        <option value="politica">Política</option>
-                        <option value="economia">Economía</option>
-                        <option value="tecnologia">Tecnología</option>
-                    </select>
-                </div>
-
-            </div>
-
-            <!-- FOOTER -->
-            <div class="flex justify-between p-4 border-t">
-                <button onclick="cerrarModal()" class="px-4 py-2 border">
-                    Cancelar
-                </button>
-
-                <button onclick="crearAlertaDesdeModal()" 
-                    class="bg-black text-white px-4 py-2">
-                    Guardar alerta
-                </button>
-            </div>
-
-        </div>
-    </div>
-    <script src="/script.js?v=7"></script>
-=======
 
     <template id="tpl-alerta">
         <div class="bg-white p-6 rounded-3xl border border-slate-100 flex items-center justify-between shadow-sm hover:border-blue-200 transition">
@@ -416,6 +337,5 @@
     </template>
 
     <script src="script.js"></script>
->>>>>>> conexion
 </body>
 </html>

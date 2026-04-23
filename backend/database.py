@@ -1,14 +1,6 @@
 import sqlite3
 import os
 from Crypto.Hash import SHA256
-<<<<<<< HEAD
-
-def hash_password(password):
-    h = SHA256.new()
-    h.update(password.encode())
-    return h.hexdigest()
-=======
->>>>>>> conexion
 
 def conectar():
     # Buscamos la variable de entorno, si no existe, usamos el archivo local
@@ -26,15 +18,11 @@ def inicializar_db():
     # Tabla de Alertas
     cursor.execute('''CREATE TABLE IF NOT EXISTS alertas 
                       (id INTEGER PRIMARY KEY AUTOINCREMENT, 
-<<<<<<< HEAD
-                       nombre TEXT, keyword TEXT, categoria TEXT, user TEXT, UNIQUE(keyword, categoria, user))''')
-=======
                        nombre TEXT, keyword TEXT, categoria TEXT, user TEXT, frecuencia TEXT DEFAULT 'DIARIA')''')
     # Tabla de Fuentes RSS
     cursor.execute('''CREATE TABLE IF NOT EXISTS fuentes 
                       (id INTEGER PRIMARY KEY AUTOINCREMENT, 
                        url TEXT UNIQUE, categoria TEXT)''')
->>>>>>> conexion
     # Tabla de Noticias Almacenadas
     cursor.execute('''CREATE TABLE IF NOT EXISTS noticias 
                       (id INTEGER PRIMARY KEY AUTOINCREMENT, 

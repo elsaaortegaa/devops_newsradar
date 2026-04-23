@@ -6,4 +6,4 @@ python-multipart
 pycryptodome
 requests
 beautifulsoup4
-elasticsearch<9.0.0
+elasticsearch

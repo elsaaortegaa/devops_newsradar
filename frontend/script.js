@@ -111,35 +111,19 @@ async function register() {
 }
 
 async function confirmarReset() {
-<<<<<<< HEAD
-    const user = document.getElementById("login-user").value;
-    const email = document.getElementById("register-email").value;
-    const password = document.getElementById("new-password").value;
-
-    if (!user || !email || !password) {
-        mostrarError("Introduce usuario, email y nueva contraseña");
-=======
     const user = document.getElementById("reset-user").value;
     const pass = document.getElementById("reset-new-password").value;
 
     if (!user || !pass) {
         alert("Completa todos los campos");
->>>>>>> conexion
         return;
     }
 
     try {
         const res = await fetch(`${API_URL}/auth/reset-password`, {
             method: "POST",
-<<<<<<< HEAD
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({ user:user, email:email, nueva_password: password })
-=======
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ user: user, password: pass })
->>>>>>> conexion
         });
         
         if (res.ok) {
@@ -151,16 +135,8 @@ async function confirmarReset() {
             const data = await res.json();
             alert(data.detail || "No se pudo actualizar: Usuario no encontrado");
         }
-<<<<<<< HEAD
-
-        mostrarError("Confirme el email para actualizar la contraseña");
-
-    } catch (e) {
-        mostrarError("Error de conexión");
-=======
     } catch (e) { 
         alert("Error de conexión"); 
->>>>>>> conexion
     }
 }
 
@@ -183,43 +159,6 @@ async function actualizarStats() {
         
         actualizarCuadradosResumen();
 
-<<<<<<< HEAD
-//fin resetear contraseña-----------------------
-
-
-
-
-// --- NAVEGACIÓN ---
-function navegar(seccion) {
-    const vResumen = document.getElementById("view-resumen");
-    const vFuentes = document.getElementById("view-fuentes");
-    const vAlertas = document.getElementById("view-alertas");
-
-    const bResumen = document.getElementById("btn-resumen");
-    const bFuentes = document.getElementById("btn-fuentes");
-    const bAlertas = document.getElementById("btn-alertas");
-
-    // Ocultar todo
-    vResumen.classList.add("hidden");
-    vFuentes.classList.add("hidden");
-    vAlertas.classList.add("hidden");
-
-    // Reset botones
-    bResumen.className = "w-full text-left p-3 text-slate-400 hover:text-white transition";
-    bFuentes.className = "w-full text-left p-3 text-slate-400 hover:text-white transition";
-    bAlertas.className = "w-full text-left p-3 text-slate-400 hover:text-white transition";
-
-    // Mostrar seleccionado
-    if (seccion === 'resumen') {
-        vResumen.classList.remove("hidden");
-        bResumen.className = "w-full text-left p-3 bg-blue-600 rounded-lg transition text-white";
-    }
-
-    if (seccion === 'fuentes') {
-        vFuentes.classList.remove("hidden");
-        bFuentes.className = "w-full text-left p-3 bg-blue-600 rounded-lg transition text-white";
-        obtenerFuentes();
-=======
         // Refrescar gráficos si el usuario está en el Dashboard
         const dashboardView = document.getElementById('view-dashboard');
         if (dashboardView && !dashboardView.classList.contains('hidden')) {
@@ -227,13 +166,6 @@ function navegar(seccion) {
         }
     } catch (e) { 
         console.error("Error en estadísticas", e); 
->>>>>>> conexion
-    }
-
-    if (seccion === 'alertas') {
-        vAlertas.classList.remove("hidden");
-        bAlertas.className = "w-full text-left p-3 bg-blue-600 rounded-lg transition text-white";
-        cargarAlertas();
     }
 }
 
@@ -244,22 +176,6 @@ async function actualizarCuadradosResumen() {
         const noticias = data.noticias || [];
         const total = noticias.length || 1;
         
-<<<<<<< HEAD
-        // Actualizamos contador superior
-        document.getElementById("stat-fuentes").innerText = data.fuentes.length;
-        
-        // Dibujamos la tabla
-        const tabla = document.getElementById("tabla-fuentes-body");
-        if (tabla) {
-            tabla.innerHTML = data.fuentes.map(f => `
-                <tr class="hover:bg-slate-50 transition">
-                    <td class="px-6 py-4"><span class="text-green-500 font-bold">● ACTIVE</span></td>
-                    <td class="px-6 py-4 truncate max-w-md">${f.url}</td>
-                </tr>
-            `).join("");
-        }
-    } catch (e) { console.error("Error cargando fuentes:", e); }
-=======
         // Obtener categorías dinámicamente para los cuadrados de resumen
         const resCategorias = await fetch(`${API_URL}/categorias`);
         const dataCategorias = await resCategorias.json();
@@ -298,7 +214,6 @@ async function actualizarCuadradosResumen() {
     } catch(e) { 
         console.error("Error en resumen", e); 
     }
->>>>>>> conexion
 }
 
 // --- 4. GESTIÓN DE ALERTAS ---
@@ -346,21 +261,6 @@ async function cargarAlertas() {
     }
 }
 
-<<<<<<< HEAD
-// --- RADAR Y NOTICIAS ---
-// (Mantenemos la lógica de activarRadar y renderNoticias con la corrección de undefined de antes)
-async function activarRadar() {
-    const keyword = document.getElementById("input-keyword").value;
-    const categoria = document.getElementById("select-iptc").value;
-    const user = localStorage.getItem("user");
-    if (!keyword) return;
-
-    try {
-        const res = await fetch(`${API_URL}/alertas`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ nombre: "Radar Manual", keyword, categoria, user})
-=======
 async function guardarAlerta() {
     const user = localStorage.getItem("user");
     const nombre = document.getElementById("alert-name").value;
@@ -386,7 +286,6 @@ async function guardarAlerta() {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload)
->>>>>>> conexion
         });
 
         if (res.ok) {
@@ -530,103 +429,6 @@ async function cambiarPassword() {
     }
 }
 
-<<<<<<< HEAD
-
-// --- Parte de cargar alertas ---
-
-async function cargarAlertas() {
-    try {
-        const user = localStorage.getItem("user"); 
-
-        const res = await fetch(`${API_URL}/alertas?user=${user}`); 
-
-        const data = await res.json();
-
-        const tabla = document.getElementById("tabla-alertas-body");
-
-        tabla.innerHTML = data.alertas.map((a, index) => `
-            <tr class="border-b hover:bg-slate-50">
-                <td class="p-3">
-                    <div class="font-semibold">${a[1]}</div>
-                     <div class="text-xs text-gray-400">ID Alerta ${index + 1}</div>
-                </td>
-                <td class="p-3">${a[2]}</td>
-                <td class="p-3 text-blue-600 font-bold">${a[3]}</td>
-                <td class="p-3">
-                    <button onclick="eliminarAlerta(${a[0]})" class="text-red-500 hover:text-red-700">
-                        <i class="fa-solid fa-trash"></i>
-                    </button>
-                </td>
-            </tr>
-        `).join("");
-
-    } catch (e) {
-        console.error("Error cargando alertas:", e);
-    }
-}
-
-async function eliminarAlerta(id) {
-    await fetch(`${API_URL}/alertas/${id}`, {
-        method: "DELETE"
-    });
-
-    cargarAlertas();
-}
-
-
-//Parte de añadir alertas manualmente
-function abrirModal() {
-    document.getElementById("modal-alerta").classList.remove("hidden");
-}
-
-function cerrarModal() {
-    document.getElementById("modal-alerta").classList.add("hidden");
-}
-
-
-async function crearAlertaDesdeModal() {
-    const nombre = document.getElementById("modal-nombre").value;
-    const keyword = document.getElementById("modal-keyword").value;
-    const categoria = document.getElementById("modal-categoria").value;
-    const user = localStorage.getItem("user");
-
-    if (!nombre || !keyword) {
-        alert("Completa todos los campos");
-        return;
-    }
-
-    try {
-        const res = await fetch(`${API_URL}/alertas`, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                nombre,
-                keyword,
-                categoria,
-                user
-            })
-        });
-
-        const data = await res.json();
-
-        if (data.error) {
-            alert(data.error);
-            return;
-        }
-
-        cerrarModal();
-        cargarAlertas(); // refresca tabla
-
-    } catch (e) {
-        alert("Error al crear alerta");
-    }
-}
-
-// Carga inicial al abrir la web
-window.onload = iniciarApp;
-=======
 function confirmarResetDesdePerfil() {
     toggleModal('modal-reset');
 }
@@ -986,4 +788,3 @@ async function cargarCategoriasDinamicas() {
         console.error("Error cargando categorías dinámicas", e);
     }
 }
->>>>>>> conexion

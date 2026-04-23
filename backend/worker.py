@@ -1,11 +1,8 @@
 import time
 import os
-import sys
 from elasticsearch import Elasticsearch
-
 from database import conectar, obtener_fuentes_db
 from rss_engine import procesar_rss_y_clasificar, procesar_todas_las_fuentes_general
-
 
 # Conexión a Elasticsearch mediante variable de entorno (por defecto localhost)
 ES_HOST = os.getenv("ES_HOST", "http://localhost:9200")
@@ -28,7 +25,7 @@ def setup_elasticsearch():
         
     if not listo:
         print("Error: Elasticsearch no ha respondido después de varios intentos.")
-        sys.exit(1)
+        return # Evitamos que el código siga y se estrelle
         
     index_name = "noticias"
     
@@ -71,34 +68,12 @@ def run_worker():
             print(f"-> Procesando alerta para Elasticsearch: {nombre} ({keyword})")
             noticias_alerta, _ = procesar_rss_y_clasificar(keyword, categoria)
 
-<<<<<<< HEAD
-            if noticias:
-                noticias_nuevas_count = 0  # Contador para saber cuántas son realmente nuevas
-
-                for noticia in noticias:
-                    # Comprobamos si el ID (el link) ya existe en Elasticsearch
-                    if not es.exists(index="noticias", id=noticia["link"]):
-                        # ¡Es una noticia nueva! La guardamos
-                        es.index(index="noticias", id=noticia["link"], document=noticia)
-                        noticias_nuevas_count += 1 # Sumamos 1 al contador
-                
-                # Resumen en la consola del backend
-                print(f"   Guardadas {noticias_nuevas_count} noticias NUEVAS de {len(noticias)} detectadas en el RSS.")
-
-                # Si hemos encontrado al menos una noticia nueva, enviamos la notificación
-                if noticias_nuevas_count > 0:
-                    enviar_notificacion_simulada(nombre, noticias_nuevas_count)
-                    
-            else:
-                print("   No se han encontrado noticias en el RSS para esta alerta.")
-=======
             if noticias_alerta:
                 for noticia_item in noticias_alerta: # Renamed variable to avoid conflict with 'noticias' list
                     es.index(index="noticias", id=noticia_item["link"], document=noticia_item)
                 print(f"   Guardadas {len(noticias_alerta)} noticias en Elasticsearch para la alerta '{nombre}'.")
             else:
                 print(f"   No hay noticias nuevas para la alerta '{nombre}'.")
->>>>>>> conexion
 
         print("Worker: Ciclo terminado. Durmiendo 60 segundos...")
         time.sleep(60)
