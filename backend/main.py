@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
@@ -10,8 +10,8 @@ from database import conectar
 import os
 import sqlite3
 
-from rss_engine import procesar_rss_y_clasificar, FUENTES
-from database import inicializar_db, guardar_alerta_db, guardar_usuario, actualizar_email, actualizar_password, eliminar_usuario
+from rss_engine import procesar_rss_y_clasificar
+from database import inicializar_db, guardar_alerta_db, guardar_usuario, actualizar_email, actualizar_password, eliminar_usuario, actualizar_usuario_completo, obtener_alertas, obtener_noticias, eliminar_alerta_db, obtener_fuentes_db, guardar_fuente_db
 from notifications import enviar_notificacion_simulada
 
 def hash_password(password):
@@ -55,7 +55,9 @@ class AlertaSchema(BaseModel):
     nombre: str
     keyword: str
     categoria: str
+    frecuencia: str = "DIARIA"
     usar_scraping: bool = False
+    user: str = "gestor"
 
 class FuenteSchema(BaseModel):
     url: str
@@ -69,6 +71,18 @@ class RegisterSchema(BaseModel):
     user: str
     password: str
     email: str
+    rol: str = "gestor"
+    nombre: str = ""
+    apellidos: str = ""
+    organizacion: str = ""
+
+class PerfilUpdateSchema(BaseModel):
+    user: str
+    nuevo_user: str = ""
+    nombre: str = ""
+    apellidos: str = ""
+    organizacion: str = ""
+    email: str = ""
 
 class CambiarEmailSchema(BaseModel):
     user: str
@@ -85,29 +99,68 @@ class CambiarPasswordSchema(BaseModel):
 @app.get("/fuentes")
 def listar_fuentes():
     """Devuelve la lista de URLs que el radar está vigilando"""
-    return {"fuentes": FUENTES}
+    f_db = obtener_fuentes_db()
+    return {"fuentes": [{"url": f[1], "categoria": f[2]} for f in f_db]}
 
 @app.post("/fuentes")
 def añadir_fuente(f: FuenteSchema):
     """Añade una nueva URL a la monitorización (Figura 10 del proyecto)"""
-    if not any(fuente["url"] == f.url for fuente in FUENTES):
-        FUENTES.append({"url": f.url, "categoria": "general"})
-        return {"status": "ok"}
-    return {"status": "error", "mensaje": "La fuente ya existe"}
-#hola
+    guardar_fuente_db(f.url, "general")
+    return {"status": "ok"}
+
+@app.get("/categorias")
+def listar_categorias():
+    """Devuelve la lista de categorías únicas de las fuentes RSS configuradas."""
+    f_db = obtener_fuentes_db()
+    unique_categories = sorted(list(set(f[2].upper() for f in f_db)))
+    return {"categorias": unique_categories}
+
+@app.get("/alertas")
+def listar_alertas(user: str):
+    return {"alertas": obtener_alertas(user)}
+
+@app.delete("/alertas/{alerta_id}")
+def eliminar_alerta(alerta_id: int):
+    eliminar_alerta_db(alerta_id)
+    return {"message": "Alerta eliminada"}
+
+@app.get("/noticias")
+def listar_noticias():
+    return {"noticias": obtener_noticias()}
+
+@app.get("/stats")
+def stats():
+    conn = conectar()
+    cursor = conn.cursor()
+    cursor.execute("SELECT COUNT(*) FROM fuentes")
+    num_fuentes = cursor.fetchone()[0]
+    cursor.execute("SELECT COUNT(*) FROM alertas")
+    num_alertas = cursor.fetchone()[0]
+    cursor.execute("SELECT COUNT(*) FROM noticias")
+    num_noticias = cursor.fetchone()[0]
+    conn.close()
+    return {
+        "fuentes": num_fuentes,
+        "noticias": num_noticias,
+        "alertas": num_alertas
+    }
+
+def tarea_procesar_noticias_fondo(nombre: str, keyword: str, categoria: str, usar_scraping: bool, frecuencia: str): # Añadimos frecuencia
+    """Función para procesar RSS en segundo plano sin bloquear la API"""
+    noticias, _ = procesar_rss_y_clasificar(keyword, categoria, usar_scraping, frecuencia) # Pasamos frecuencia
+    enviar_notificacion_simulada(nombre, len(noticias))
+
 @app.post("/alertas")
-def crear_alerta(a: AlertaSchema):
-    """Procesa la búsqueda usando IA y guarda los resultados"""
-    guardar_alerta_db(a.nombre, a.keyword, a.categoria)
-    noticias, terminos = procesar_rss_y_clasificar(a.keyword, a.categoria, a.usar_scraping  )
-    
-    # Objetivo 3: Notificaciones
-    enviar_notificacion_simulada(a.nombre, len(noticias))
+def crear_alerta(a: AlertaSchema, background_tasks: BackgroundTasks):
+    """Guarda la alerta y delega la búsqueda pesada a una tarea de fondo"""
+    guardar_alerta_db(a.nombre, a.keyword, a.categoria, a.user, a.frecuencia) # Guardamos frecuencia
+
+    # Añadimos la tarea pesada al background
+    background_tasks.add_task(tarea_procesar_noticias_fondo, a.nombre, a.keyword, a.categoria, a.usar_scraping, a.frecuencia) # Pasamos frecuencia
     
     return {
-        "status": "ok", 
-        "noticias_detectadas": noticias, 
-        "terminos_ia": terminos
+        "status": "ok",
+        "mensaje": "Alerta creada con éxito. Las noticias aparecerán en unos momentos."
     }
 
 @app.get("/usuarios")
@@ -125,7 +178,7 @@ def login(data: LoginSchema):
     cursor = conn.cursor()
 
     cursor.execute(
-        "SELECT rol FROM usuarios WHERE user=? AND password=?",
+        "SELECT rol, nombre FROM usuarios WHERE user=? AND password=?",
         (data.user, hash_password(data.password))
     )
 
@@ -135,26 +188,57 @@ def login(data: LoginSchema):
     if result:
         return {
             "access_token": "fake-token",
-            "role": result[0]
+            "role": result[0],
+            "user": data.user,
+            "nombre": result[1] or data.user
         }
 
     return {"error": "Credenciales incorrectas"}
+
+@app.get("/auth/perfil/{username}") # Alias para compatibilidad con el log del frontend
+@app.get("/auth/profile/{username}")
+def get_profile(username: str):
+    """Devuelve la información completa de un usuario para su perfil"""
+    conn = conectar()
+    cursor = conn.cursor()
+    cursor.execute("SELECT user, email, rol, nombre, apellidos, organizacion FROM usuarios WHERE user=?", (username,))
+    result = cursor.fetchone()
+    conn.close()
+    if result:
+        return {
+            "user": result[0],
+            "email": result[1] or "",
+            "rol": result[2],
+            "nombre": result[3] or "",
+            "apellidos": result[4] or "",
+            "organizacion": result[5] or ""
+        }
+    raise HTTPException(status_code=404, detail="Usuario no encontrado")
+
+@app.put("/auth/profile")
+def update_profile(data: PerfilUpdateSchema):
+    """Actualiza los datos del perfil del usuario"""
+    # Si nuevo_user está vacío, mantenemos el actual
+    nuevo_username = data.nuevo_user if data.nuevo_user else data.user
+    actualizar_usuario_completo(data.user, nuevo_username, data.nombre, data.apellidos, data.organizacion, data.email)
+    return {
+        "message": "Perfil actualizado correctamente",
+        "nuevo_user": nuevo_username
+    }
 
 @app.post("/auth/register")
 def register(data: RegisterSchema):
     conn = conectar()
     cursor = conn.cursor()
-
+    
     cursor.execute("SELECT * FROM usuarios WHERE user=?", (data.user,))
     existe = cursor.fetchone()
     conn.close()
+    
     if existe:
-
         raise HTTPException(status_code=400, detail="El usuario ya existe")
 
-    conn.close()
-
-    guardar_usuario(data.user, hash_password(data.password), "usuario", data.email)
+    guardar_usuario(data.user, hash_password(data.password), data.rol, data.email, data.nombre, data.apellidos, data.organizacion)
 
     return {"message": "Usuario creado correctamente"}
 
@@ -168,7 +252,7 @@ def reset_password(data: LoginSchema):
 
     if not user:
         conn.close()
-        return {"error": "Usuario no encontrado"}
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
 
     # Guardar nueva contraseña hasheada
     nueva_hash = hash_password(data.password)

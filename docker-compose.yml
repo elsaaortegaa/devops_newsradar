@@ -34,12 +34,5 @@ services:
       - xpack.security.enabled=false # Desactivamos HTTPS/Auth para entorno de desarrollo local
       - ES_JAVA_OPTS=-Xms512m -Xmx512m # Limitamos RAM para que no sature tu máquina
 
-  frontend:
-    build: ./frontend
-    ports:
-      - "8080:80"
-    depends_on:
-      - backend
-
 volumes:
   sqlite_data:
