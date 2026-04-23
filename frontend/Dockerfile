@@ -1,4 +1,6 @@
 FROM nginx:alpine
+
+# Copiamos los archivos estáticos al directorio público de Nginx
 COPY . /usr/share/nginx/html
+
 EXPOSE 80
-CMD ["nginx", "-g", "daemon off;"]

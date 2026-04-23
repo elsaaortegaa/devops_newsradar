@@ -1,0 +1,32 @@
+/* Sidebar e Items */
+.nav-item {
+    color: #94a3b8;
+    transition: 0.2s all ease;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.nav-item:hover {
+    color: white;
+    background: #1e293b;
+}
+
+.nav-active {
+    background: #1e293b !important;
+    color: #2563eb !important;
+    box-shadow: inset 4px 0 0 0 #2563eb;
+    font-weight: 900;
+}
+
+/* Notificaciones */
+.notif-no-leida { background-color: white; font-weight: 900; }
+.notif-leida { background-color: #f1f5f9; color: #94a3b8; }
+
+/* Animaciones */
+.view-section { animation: slideUp 0.3s ease-out; }
+@keyframes slideUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+canvas { max-height: 200px !important; }
+
+/* Estilos adicionales */
+.hidden { display: none; }
