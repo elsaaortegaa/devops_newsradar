@@ -19,9 +19,18 @@ def hash_password(password):
     h.update(password.encode())
     return h.hexdigest()
 
-app = FastAPI(title="NewsRadar API")
+app = FastAPI(
+    title="NewsRadar API",
+    description="API para el sistema de monitorización de noticias con soporte para Swagger UI",
+    version="1.0.0",
+    openapi_tags=[
+        {"name": "Auth", "description": "Gestión de usuarios y sesiones"},
+        {"name": "Alertas", "description": "Configuración de alertas personalizadas"},
+        {"name": "Fuentes", "description": "Gestión de canales RSS monitorizados"},
+        {"name": "Charts", "description": "Endpoints para visualización de datos y analítica"}
+    ]
+)
 
-# Inicializar la base de datos SQLite al arrancar
 inicializar_db()
 
 # Configuración de CORS para evitar bloqueos del navegador
@@ -96,39 +105,37 @@ class CambiarPasswordSchema(BaseModel):
 
 # --- RUTAS DE LA API ---
 
-@app.get("/fuentes")
+@app.get("/fuentes", tags=["Fuentes"])
 def listar_fuentes():
-    """Devuelve la lista de URLs que el radar está vigilando"""
     f_db = obtener_fuentes_db()
     return {"fuentes": [{"url": f[1], "categoria": f[2]} for f in f_db]}
 
-@app.post("/fuentes")
+@app.post("/fuentes", tags=["Fuentes"])
 def añadir_fuente(f: FuenteSchema):
-    """Añade una nueva URL a la monitorización (Figura 10 del proyecto)"""
     guardar_fuente_db(f.url, "general")
     return {"status": "ok"}
 
-@app.get("/categorias")
+@app.get("/categorias", tags=["Charts"])
 def listar_categorias():
     """Devuelve la lista de categorías únicas de las fuentes RSS configuradas."""
     f_db = obtener_fuentes_db()
     unique_categories = sorted(list(set(f[2].upper() for f in f_db)))
     return {"categorias": unique_categories}
 
-@app.get("/alertas")
+@app.get("/alertas", tags=["Alertas"])
 def listar_alertas(user: str):
     return {"alertas": obtener_alertas(user)}
 
-@app.delete("/alertas/{alerta_id}")
+@app.delete("/alertas/{alerta_id}", tags=["Alertas"])
 def eliminar_alerta(alerta_id: int):
     eliminar_alerta_db(alerta_id)
     return {"message": "Alerta eliminada"}
 
-@app.get("/noticias")
+@app.get("/noticias", tags=["Charts"])
 def listar_noticias():
     return {"noticias": obtener_noticias()}
 
-@app.get("/stats")
+@app.get("/stats", tags=["Charts"])
 def stats():
     conn = conectar()
     cursor = conn.cursor()
@@ -145,32 +152,35 @@ def stats():
         "alertas": num_alertas
     }
 
-def tarea_procesar_noticias_fondo(nombre: str, keyword: str, categoria: str, usar_scraping: bool, frecuencia: str): # Añadimos frecuencia
-    """Función para procesar RSS en segundo plano sin bloquear la API"""
-    noticias, _ = procesar_rss_y_clasificar(keyword, categoria, usar_scraping, frecuencia) # Pasamos frecuencia
-    enviar_notificacion_simulada(nombre, len(noticias))
+@app.get("/charts/categories-distribution", tags=["Charts"])
+def get_categories_distribution():
+    conn = conectar()
+    cursor = conn.cursor()
+    try:
+        # Contamos categorías de la tabla noticias
+        cursor.execute("""
+            SELECT categoria, COUNT(*) as total 
+            FROM noticias 
+            GROUP BY categoria 
+            ORDER BY total DESC
+        """)
+        data = cursor.fetchall()
+        return [{"categoria": row[0].upper(), "count": row[1]} for row in data]
+    finally:
+        conn.close()
+
+def tarea_procesar_noticias_fondo(nombre: str, keyword: str, categoria: str, usar_scraping: bool, frecuencia: str, user: str):
+    noticias, _ = procesar_rss_y_clasificar(keyword, categoria, usar_scraping, frecuencia)
+    enviar_notificacion_simulada(nombre, len(noticias), usuario=user)
 
 @app.post("/alertas")
 def crear_alerta(a: AlertaSchema, background_tasks: BackgroundTasks):
-    """Guarda la alerta y delega la búsqueda pesada a una tarea de fondo"""
-    guardar_alerta_db(a.nombre, a.keyword, a.categoria, a.user, a.frecuencia) # Guardamos frecuencia
-
-    # Añadimos la tarea pesada al background
-    background_tasks.add_task(tarea_procesar_noticias_fondo, a.nombre, a.keyword, a.categoria, a.usar_scraping, a.frecuencia) # Pasamos frecuencia
-    
+    guardar_alerta_db(a.nombre, a.keyword, a.categoria, a.user, a.frecuencia)
+    background_tasks.add_task(tarea_procesar_noticias_fondo, a.nombre, a.keyword, a.categoria, a.usar_scraping, a.frecuencia, a.user)
     return {
         "status": "ok",
         "mensaje": "Alerta creada con éxito. Las noticias aparecerán en unos momentos."
     }
-
-@app.get("/usuarios")
-def ver_usuarios():
-    conn = conectar()
-    cursor = conn.cursor()
-    cursor.execute("SELECT * FROM usuarios")
-    data = cursor.fetchall()
-    conn.close()
-    return {"usuarios": data}
 
 @app.post("/auth/login")
 def login(data: LoginSchema):
@@ -195,10 +205,8 @@ def login(data: LoginSchema):
 
     return {"error": "Credenciales incorrectas"}
 
-@app.get("/auth/perfil/{username}") # Alias para compatibilidad con el log del frontend
 @app.get("/auth/profile/{username}")
 def get_profile(username: str):
-    """Devuelve la información completa de un usuario para su perfil"""
     conn = conectar()
     cursor = conn.cursor()
     cursor.execute("SELECT user, email, rol, nombre, apellidos, organizacion FROM usuarios WHERE user=?", (username,))
@@ -217,8 +225,6 @@ def get_profile(username: str):
 
 @app.put("/auth/profile")
 def update_profile(data: PerfilUpdateSchema):
-    """Actualiza los datos del perfil del usuario"""
-    # Si nuevo_user está vacío, mantenemos el actual
     nuevo_username = data.nuevo_user if data.nuevo_user else data.user
     actualizar_usuario_completo(data.user, nuevo_username, data.nombre, data.apellidos, data.organizacion, data.email)
     return {
@@ -239,7 +245,6 @@ def register(data: RegisterSchema):
         raise HTTPException(status_code=400, detail="El usuario ya existe")
 
     guardar_usuario(data.user, hash_password(data.password), data.rol, data.email, data.nombre, data.apellidos, data.organizacion)
-
     return {"message": "Usuario creado correctamente"}
 
 @app.post("/auth/reset-password")
@@ -254,7 +259,6 @@ def reset_password(data: LoginSchema):
         conn.close()
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
 
-    # Guardar nueva contraseña hasheada
     nueva_hash = hash_password(data.password)
 
     cursor.execute(
@@ -313,8 +317,16 @@ def delete_account(data: LoginSchema):
     eliminar_usuario(data.user)
     return {"message": "Cuenta eliminada correctamente"}
 
-# --- SERVIDOR DE FRONTEND ---
-# Busca la carpeta 'frontend' un nivel arriba
+@app.get("/notificaciones/{user}")
+def obtener_notificaciones(user: str):
+    conn = conectar()
+    cursor = conn.cursor()
+    print(f"API: El usuario '{user}' está solicitando sus notificaciones.", flush=True)
+    cursor.execute("SELECT asunto, cuerpo, fecha FROM notificaciones WHERE user=? ORDER BY fecha DESC", (user,))
+    res = cursor.fetchall()
+    conn.close()
+    print(f"API: Se han encontrado {len(res)} notificaciones en la DB para el usuario '{user}'", flush=True)
+    return [{"asunto": r[0], "cuerpo": r[1], "fecha": r[2]} for r in res]
+
 frontend_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "frontend"))
 app.mount("/", StaticFiles(directory=frontend_path, html=True), name="frontend")
-# --- Prueba ---

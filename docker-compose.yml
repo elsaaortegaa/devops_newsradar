@@ -13,7 +13,7 @@ services:
 
   worker:
     build: ./backend
-    command: python worker.py # Ejecuta el worker en vez de FastAPI
+    command: python -u worker.py # -u desactiva el buffering para ver logs en tiempo real
     volumes:
       - sqlite_data:/app/data # Volumen compartido para la DB
     environment:
@@ -31,6 +31,15 @@ services:
       - discovery.type=single-node
       - xpack.security.enabled=false # Desactivamos HTTPS/Auth para entorno de desarrollo local
       - ES_JAVA_OPTS=-Xms512m -Xmx512m # Limitamos RAM para que no sature tu máquina
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.12.0
+    ports:
+      - "5601:5601"
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+    depends_on:
+      - elasticsearch
 
 volumes:
   sqlite_data:

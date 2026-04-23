@@ -99,9 +99,14 @@ def procesar_fuente_general_individual(fuente, usar_scraping):
     _, url_rss, cat_fuente = fuente
     noticias_guardadas = []
     try:
-        headers_simulado = random.choice(USER_AGENTS)
-        feed = feedparser.parse(url_rss, agent=headers_simulado)
+        headers = {"User-Agent": random.choice(USER_AGENTS)}
+        resp = requests.get(url_rss, headers=headers, timeout=10)
+        resp.raise_for_status()
+        feed = feedparser.parse(resp.content)
         
+        if not feed.entries:
+            print(f"Advertencia: La URL {url_rss} no parece contener un feed RSS válido o está vacía.")
+
         for entrada in feed.entries:
             t = str(getattr(entrada, 'title', "Sin título"))
             l = str(getattr(entrada, 'link', "#"))
@@ -126,13 +131,20 @@ def procesar_fuente_general_individual(fuente, usar_scraping):
 
 def procesar_todas_las_fuentes_general(usar_scraping=False):
     """Procesa todas las fuentes RSS y guarda las noticias en la DB para las gráficas."""
+    print("rss_engine: Entrando en procesar_todas_las_fuentes_general", flush=True)
     fuentes_db = obtener_fuentes_db()
+    print(f"rss_engine: Fuentes obtenidas de la DB: {len(fuentes_db)}", flush=True)
     todas_las_noticias = []
+
+    if not fuentes_db:
+        print("rss_engine: No hay fuentes configuradas en la base de datos para procesar.", flush=True)
+        return todas_las_noticias
 
     with ThreadPoolExecutor(max_workers=10) as executor:
         futures = [executor.submit(procesar_fuente_general_individual, f, usar_scraping) for f in fuentes_db]
         for future in as_completed(futures):
             todas_las_noticias.extend(future.result())
+    print(f"rss_engine: Total de noticias procesadas en este ciclo: {len(todas_las_noticias)}", flush=True)
     return todas_las_noticias
 
 def procesar_fuente_individual(fuente, terminos, categoria_alerta, usar_scraping):
@@ -141,19 +153,27 @@ def procesar_fuente_individual(fuente, terminos, categoria_alerta, usar_scraping
     _, url_rss, cat_fuente = fuente
     resultados = []
     try:
-        feed = feedparser.parse(url_rss)
+        headers = {"User-Agent": random.choice(USER_AGENTS)}
+        resp = requests.get(url_rss, headers=headers, timeout=10)
+        resp.raise_for_status()
+        feed = feedparser.parse(resp.content)
         for entry in feed.entries:
             titulo = entry.get("title", "").lower()
             resumen = entry.get("summary", entry.get("description", "")).lower()
             link = entry.get("link", "")
 
-            # Buscamos si alguno de los términos (incluyendo sinónimos) está en la noticia
-            if any(t in titulo or t in resumen for t in terminos):
+            # Si usar_scraping es True, buscamos también en el cuerpo completo de la noticia
+            contenido_completo = ""
+            if usar_scraping:
+                contenido_completo = obtener_contenido_noticia(link)
+
+            # Buscamos coincidencias en título, resumen o contenido extraído
+            if any(t in titulo or t in resumen or t in contenido_completo for t in terminos):
                 noticia = {
                     "titulo": entry.get("title", "Sin título"),
                     "link": link,
                     "categoria": cat_fuente.upper(),
-                    "resumen": (entry.get("summary", entry.get("description", ""))[:300] + "...")
+                    "resumen": (resumen[:300] + "...") if resumen else "Sin resumen disponible"
                 }
                 
                 # Guardamos la noticia en SQLite
@@ -161,7 +181,7 @@ def procesar_fuente_individual(fuente, terminos, categoria_alerta, usar_scraping
                 resultados.append(noticia)
                 
     except Exception as e:
-        print(f"Error procesando feed {url_rss}: {e}")
+        print(f"Error procesando feed {url_rss}: {e}", flush=True)
     return resultados
 
 #Poner usar_scraping=False si quieres más noticias pero tarda más en procesar

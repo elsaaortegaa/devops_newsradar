@@ -65,18 +65,23 @@ def inicializar_db():
     
     # Fuentes por defecto
     fuentes_iniciales = [
-        ("https://www.rtve.es/rss/", "GENERAL"),
-        ("https://elpais.com/info/rss/", "TECNOLOGIA"),
-        ("https://www.abc.es/rss/", "POLITICA"),
-        ("https://www.elconfidencial.com/rss/", "ECONOMIA"),
-        ("https://www.marca.com/rss.html", "DEPORTE"),
-        ("https://www.esdiario.com/rss.html", "POLITICA"),
-        ("https://www.antena3.com/rss/", "SOCIEDAD"),
-        ("https://www.dsca.gob.es/es/consumo/canales-rss", "SOCIEDAD"),
-        ("https://portal.mineco.gob.es/es-es/ministerio/Paginas/Info_RSS.aspx", "ECONOMIA"),
-        ("https://www.lamoncloa.gob.es/paginas/varios/rss.aspx", "POLITICA")
+        ("https://www.rtve.es/rss/noticias.xml", "GENERAL"),
+        ("https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada", "TECNOLOGIA"),
+        ("https://www.abc.es/rss/2.0/portada/", "POLITICA"),
+        ("https://rss.elconfidencial.com/portada.xml", "ECONOMIA"),
+        ("https://www.marca.com/rss/portada.xml", "DEPORTE"),
+        ("https://www.esdiario.com/rss/general.xml", "POLITICA"),
+        ("https://www.antena3.com/rss/noticias.xml", "SOCIEDAD"),
+        ("https://www.lamoncloa.gob.es/servicios/rss/rss.aspx", "POLITICA")
     ]
     cursor.executemany("INSERT OR IGNORE INTO fuentes (url, categoria) VALUES (?, ?)", fuentes_iniciales)
+
+    cursor.execute('''CREATE TABLE IF NOT EXISTS notificaciones 
+                    (id INTEGER PRIMARY KEY AUTOINCREMENT, 
+                    user TEXT, 
+                    asunto TEXT, 
+                    cuerpo TEXT, 
+                    fecha TIMESTAMP DEFAULT CURRENT_TIMESTAMP)''')
 
     conn.commit()
     conn.close()
@@ -106,6 +111,16 @@ def obtener_alertas(user):
     conn.close()
     return rows
 
+def guardar_noticia_db(titulo, link, categoria, resumen):
+    conn = conectar()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("INSERT OR IGNORE INTO noticias (titulo, link, categoria, resumen) VALUES (?, ?, ?, ?)", 
+                       (titulo, link, categoria, resumen.strip()))
+        conn.commit()
+    finally:
+        conn.close()
+
 def obtener_fuentes_db():
     conn = conectar()
     cursor = conn.cursor()
@@ -131,11 +146,13 @@ def obtener_noticias():
     conn.close()
     return rows
 
-def guardar_noticia_db(titulo, link, categoria, resumen):
+def guardar_notificacion_db(user, asunto, cuerpo):
     conn = conectar()
     cursor = conn.cursor()
-    cursor.execute("INSERT OR IGNORE INTO noticias (titulo, link, categoria, resumen) VALUES (?, ?, ?, ?)", 
-                   (titulo, link, categoria, resumen.strip()))
+    cursor.execute(
+        "INSERT INTO notificaciones (user, asunto, cuerpo) VALUES (?, ?, ?)", 
+        (user, asunto, cuerpo)
+    )
     conn.commit()
     conn.close()
 

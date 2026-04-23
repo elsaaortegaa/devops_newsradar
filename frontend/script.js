@@ -1,8 +1,5 @@
-// Si el frontend es servido por el mismo backend, podemos usar una ruta relativa.
-// Esto hace que el código funcione tanto en local como en Docker sin cambiar la IP.
 const API_URL = window.location.origin;
 
-// --- 1. INICIO Y GESTIÓN DE SESIÓN ---
 document.addEventListener("DOMContentLoaded", () => {
     const token = localStorage.getItem("token");
     if (token) {
@@ -22,7 +19,7 @@ function iniciarApp() {
     }
 
     cargarDatosPerfil();
-    cargarCategoriasDinamicas(); // Cargar categorías dinámicamente al iniciar la app
+    cargarCategoriasDinamicas();
     actualizarStats();
     navegar('dashboard');
 }
@@ -32,7 +29,6 @@ function logout() {
     window.location.reload();
 }
 
-// --- 2. AUTENTICACIÓN Y REGISTRO ---
 async function login() {
     const user = document.getElementById("login-user").value;
     const pass = document.getElementById("login-password").value;
@@ -146,7 +142,6 @@ function mostrarReset() {
     toggleModal('modal-reset');
 }
 
-// --- 3. DASHBOARD Y ESTADÍSTICAS ---
 async function actualizarStats() {
     try {
         const res = await fetch(`${API_URL}/stats`);
@@ -161,7 +156,6 @@ async function actualizarStats() {
         
         actualizarCuadradosResumen();
 
-        // Refrescar gráficos si el usuario está en el Dashboard
         const dashboardView = document.getElementById('view-dashboard');
         if (dashboardView && !dashboardView.classList.contains('hidden')) {
             initCharts();
@@ -173,24 +167,19 @@ async function actualizarStats() {
 
 async function actualizarCuadradosResumen() {
     try {
-        const res = await fetch(`${API_URL}/noticias`);
-        const data = await res.json();
-        const noticias = data.noticias || [];
-        const total = noticias.length || 1;
+        const res = await fetch(`${API_URL}/charts/categories-distribution`);
+        const distribution = await res.json();
         
-        // Obtener categorías dinámicamente para los cuadrados de resumen
-        const resCategorias = await fetch(`${API_URL}/categorias`);
-        const dataCategorias = await resCategorias.json();
-        const categorias = dataCategorias.categorias || []; // Ya vienen en mayúsculas del backend
+        const total = distribution.reduce((acc, curr) => acc + curr.count, 0) || 1;
 
         const resumenDiv = document.getElementById("resumen-categorias");
         if (!resumenDiv) return;
 
-        resumenDiv.innerHTML = ''; // Limpiar contenido existente
+        resumenDiv.innerHTML = '';
 
-        categorias.forEach(cat => {
-            const count = noticias.filter(n => (n[3] || n.categoria)?.toUpperCase() === cat).length;
-            const porcentaje = Math.round((count / total) * 100);
+        distribution.forEach(item => {
+            const cat = item.categoria;
+            const porcentaje = Math.round((item.count / total) * 100);
 
             const temp = document.getElementById("tpl-categoria-card").content.cloneNode(true);
             
@@ -218,7 +207,6 @@ async function actualizarCuadradosResumen() {
     }
 }
 
-// --- 4. GESTIÓN DE ALERTAS ---
 async function cargarAlertas() {
     const user = localStorage.getItem("user");
     const container = document.getElementById("lista-alertas-container");
@@ -235,7 +223,7 @@ async function cargarAlertas() {
                 const nombre = alerta.nombre || alerta[1];
                 const keyword = alerta.keyword || alerta[2];
                 const categoria = alerta.categoria || alerta[3];
-                const frecuencia = alerta.frecuencia || alerta[4] || "DIARIA"; // Añadimos frecuencia
+                const frecuencia = alerta.frecuencia || alerta[4] || "DIARIA";
                 const id = alerta.id || alerta[0];
                 
                 const nombreEl = temp.querySelector(".nombre-txt");
@@ -243,7 +231,7 @@ async function cargarAlertas() {
                 const catEl = temp.querySelector(".cat-txt");
                 const deleteBtn = temp.querySelector(".btn-delete");
                 
-                const frecEl = temp.querySelector(".frec-txt"); // Nuevo elemento para frecuencia
+                const frecEl = temp.querySelector(".frec-txt");
 
                 if (nombreEl) nombreEl.innerText = nombre;
                 if (descEl) descEl.innerText = `Búsqueda: ${keyword}`;
@@ -268,7 +256,7 @@ async function guardarAlerta() {
     const nombre = document.getElementById("alert-name").value;
     const keyword = document.getElementById("alert-keyword").value;
     const categoria = document.getElementById("alert-category").value;
-    const frecuencia = document.getElementById("alert-frequency").value; // Obtener la frecuencia
+    const frecuencia = document.getElementById("alert-frequency").value;
 
     if (!nombre || !keyword) {
         alert("Completa el nombre y las palabras clave");
@@ -279,7 +267,7 @@ async function guardarAlerta() {
         nombre: nombre,
         keyword: keyword,
         categoria: categoria, 
-        frecuencia: frecuencia, // Incluir la frecuencia en el payload
+        frecuencia: frecuencia,
         user: user
     };
 
@@ -293,10 +281,9 @@ async function guardarAlerta() {
         if (res.ok) {
             toggleModal('modal-alerta');
             cargarAlertas();
-            actualizarStats(); // Esto también actualizará los cuadrados de resumen
+            actualizarStats();
             document.getElementById("alert-name").value = "";
             document.getElementById("alert-keyword").value = "";
-            // document.getElementById("alert-category").value = ""; // Opcional: limpiar la selección
         } else {
             const data = await res.json();
             alert(data.detail || "La alerta ya existe o los datos son inválidos");
@@ -319,7 +306,6 @@ async function eliminarAlerta(id) {
     }
 }
 
-// --- 5. PERFIL DE USUARIO ---
 async function cargarDatosPerfil() {
     const user = localStorage.getItem("user");
     try {
@@ -363,11 +349,9 @@ async function actualizarPerfil() {
         });
         if (res.ok) {
             const data = await res.json();
-            // Actualizar el nombre en el header inmediatamente
             localStorage.setItem("nombre", payload.nombre || payload.user);
             localStorage.setItem("user", data.nuevo_user || payload.user);
             
-            // Actualizar los elementos de la interfaz sin recargar ni navegar
             const headerName = document.getElementById("header-user-name");
             if (headerName) headerName.innerText = payload.nombre || payload.user;
             
@@ -460,7 +444,6 @@ async function eliminarCuenta() {
     }
 }
 
-// --- 6. NAVEGACIÓN Y UTILIDADES ---
 function navegar(viewId) {
     const sections = ['dashboard', 'resumen', 'alertas', 'fuentes', 'notificaciones', 'perfil'];
     sections.forEach(id => {
@@ -483,6 +466,7 @@ function navegar(viewId) {
     if (viewId === 'dashboard') initCharts();
     if (viewId === 'alertas') cargarAlertas();
     if (viewId === 'fuentes') cargarFuentes();
+    if (viewId === 'notificaciones') cargarNotificaciones();
 }
 
 async function cargarFuentes() {
@@ -509,7 +493,6 @@ async function cargarFuentes() {
         lista.forEach(fuente => {
             const temp = document.getElementById("tpl-fuente-row")?.content.cloneNode(true);
             if (!temp) return;
-            // Extraer datos: el backend siempre devuelve objetos {url, categoria}
             const rssUrl = (typeof fuente === 'object' ? fuente.url : fuente) || "URL no válida";
             const categoria = (typeof fuente === 'object' ? fuente.categoria : "GENERAL") || "GENERAL";
 
@@ -532,7 +515,6 @@ function filtrarTabla() {
     const category = document.getElementById("filter-category")?.value || "";
     const rows = document.querySelectorAll("#tabla-rss-body tr");
     
-    // Función para normalizar texto: quita tildes, pasa a minúsculas y limpia espacios
     const normalizar = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 
     rows.forEach(row => {
@@ -578,32 +560,34 @@ async function agregarFuente(url) {
     }
 }
 
-function cargarNotificaciones() {
+async function cargarNotificaciones() {
+    const user = localStorage.getItem("user");
     const container = document.getElementById("lista-notificaciones-container");
     if (!container) return;
-    
-    const notificaciones = JSON.parse(localStorage.getItem("notificaciones") || "[]");
-    
-    if (notificaciones.length === 0) {
-        const temp = document.getElementById("tpl-empty-state").content.cloneNode(true);
-        temp.querySelector(".empty-txt").innerText = "No hay notificaciones";
-        container.appendChild(temp);
-        return;
+
+    try {
+        const resp = await fetch(`${API_URL}/notificaciones/${user}`);
+        const data = await resp.json();
+
+        container.innerHTML = "";
+        if (data && data.length > 0) {
+            data.forEach(n => {
+                const node = document.importNode(document.getElementById("tpl-notificacion").content, true);
+
+                node.querySelector(".notif-asunto").innerText = n.asunto;
+                node.querySelector(".notif-cuerpo").innerText = n.cuerpo;
+                node.querySelector(".notif-fecha").innerText = n.fecha;
+
+                container.appendChild(node);
+            });
+        } else {
+            const temp = document.getElementById("tpl-empty-state").content.cloneNode(true);
+            temp.querySelector(".empty-txt").innerText = "No hay notificaciones";
+            container.appendChild(temp);
+        }
+    } catch (e) {
+        console.error("Error al cargar notificaciones", e);
     }
-    
-    container.innerHTML = "";
-    notificaciones.forEach(notif => {
-        const temp = document.getElementById("tpl-notificacion").content.cloneNode(true);
-        const asuntoEl = temp.querySelector(".notif-asunto");
-        const cuerpoEl = temp.querySelector(".notif-cuerpo");
-        const fechaEl = temp.querySelector(".notif-fecha");
-        
-        if (asuntoEl) asuntoEl.innerText = notif.asunto;
-        if (cuerpoEl) cuerpoEl.innerText = notif.cuerpo;
-        if (fechaEl) fechaEl.innerText = notif.fecha;
-        
-        container.appendChild(temp);
-    });
 }
 
 function marcarTodasLeidas() {
@@ -618,39 +602,17 @@ async function initCharts() {
     if (!c1 || !c2) return;
 
     try {
-        const res = await fetch(`${API_URL}/noticias`);
-        const data = await res.json();
-        const noticias = data.noticias || [];
-        const totalNoticias = noticias.length || 1;
-
-        // 1. Procesar datos para gráfico de categorías (Doughnut)
-        const categoriasContador = {};
-        // 2. Procesar datos para gráfico de evolución (Días de la semana)
-        // JS getDay(): 0=Dom, 1=Lun... Mapeamos a [L,M,X,J,V,S,D] (índices 0-6)
-        const diasContador = [0, 0, 0, 0, 0, 0, 0]; 
-        const mappingDias = {1:0, 2:1, 3:2, 4:3, 5:4, 6:5, 0:6};
-
-        noticias.forEach(n => {
-            // n[3] es categoria, n[5] es fecha (si existe)
-            const cat = (n[3] || "GENERAL").toUpperCase();
-            categoriasContador[cat] = (categoriasContador[cat] || 0) + 1;
-
-            if (n[5]) {
-                const fecha = new Date(n[5]);
-                const diaIndex = mappingDias[fecha.getDay()];
-                if (diaIndex !== undefined) diasContador[diaIndex]++;
-            }
+        const resCat = await fetch(`${API_URL}/charts/categories-distribution`);
+        const distribution = await resCat.json();
+        
+        const totalNoticias = distribution.reduce((acc, curr) => acc + curr.count, 0) || 1;
+        
+        const catLabels = distribution.map(item => {
+            const porcentaje = Math.round((item.count / totalNoticias) * 100);
+            return `${item.categoria} (${porcentaje}%)`;
         });
+        const catData = distribution.map(item => item.count);
 
-        const catData = Object.values(categoriasContador);
-        // Crear etiquetas con el porcentaje incluido
-        const catLabels = Object.keys(categoriasContador).map(cat => {
-            const valor = categoriasContador[cat];
-            const porcentaje = Math.round((valor / totalNoticias) * 100);
-            return `${cat} (${porcentaje}%)`;
-        });
-
-        // Colores dinámicos para las categorías
         const colores = [
             '#2563eb', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', 
             '#64748b', '#ec4899', '#06b6d4', '#f97316', '#84cc16'
@@ -662,7 +624,19 @@ async function initCharts() {
         if (window.chart1) window.chart1.destroy();
         if (window.chart2) window.chart2.destroy();
 
-        // Gráfico de Evolución (Noticias detectadas por día)
+        const resNoticias = await fetch(`${API_URL}/noticias`);
+        const dataN = await resNoticias.json();
+        const diasContador = [0, 0, 0, 0, 0, 0, 0];
+        const mappingDias = {1:0, 2:1, 3:2, 4:3, 5:4, 6:5, 0:6};
+        
+        (dataN.noticias || []).forEach(n => {
+            const fechaStr = n[5];
+            if (fechaStr && fechaStr !== "None" && !isNaN(Date.parse(fechaStr))) {
+                const diaIndex = mappingDias[new Date(fechaStr).getDay()];
+                if (diaIndex !== undefined) diasContador[diaIndex]++;
+            }
+        });
+
         window.chart1 = new Chart(ctx1, {
             type: 'line',
             data: { 
@@ -679,31 +653,69 @@ async function initCharts() {
             options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true }, x: { grid: { display: false } } } }
         });
 
-        // Gráfico de Distribución por Categoría
-        window.chart2 = new Chart(ctx2, {
-            type: 'doughnut',
-            data: { 
-                labels: catLabels.length > 0 ? catLabels : ['SIN DATOS'], 
-                datasets: [{ 
-                    data: catData.length > 0 ? catData : [1], 
-                    backgroundColor: colores.slice(0, catLabels.length || 1) 
-                }] 
-            },
-            options: { 
-                cutout: '70%', 
-                plugins: { 
-                    legend: { 
-                        position: 'bottom',
-                        labels: {
-                            boxWidth: 12,
-                            font: { size: 10, weight: 'bold' },
-                            padding: 20
-                        }
-                    } 
-                },
-                maintainAspectRatio: false
-            }
-        });
+        const container = c2.parentElement;
+        container.innerHTML = '<div id="d3-chart-container" style="width:100%; height:250px; display: flex; align-items: center; justify-content: center;"></div>';
+
+        const width = container.offsetWidth;
+        const height = 250;
+        const radius = Math.min(width, height) / 2 - 10;
+
+        d3.select("#d3-chart-container").selectAll("*").remove();
+
+        const svg = d3.select("#d3-chart-container")
+            .append("svg")
+            .attr("width", width)
+            .attr("height", height)
+            .append("g")
+            .attr("transform", `translate(${width * 0.35},${height / 2})`);
+
+        const pie = d3.pie()
+            .value(d => d.count)
+            .sort(null);
+
+        const arc = d3.arc()
+            .innerRadius(radius * 0.45)
+            .outerRadius(radius);
+
+        const arcs = svg.selectAll(".arc")
+            .data(pie(distribution))
+            .enter()
+            .append("path")
+            .attr("class", "arc")
+            .attr("fill", (d, i) => colores[i % colores.length])
+            .attr("d", arc)
+            .attr("stroke", "white")
+            .style("stroke-width", "2px")
+            .transition()
+            .duration(1000)
+            .attrTween("d", function(d) {
+                const i = d3.interpolate({startAngle: 0, endAngle: 0}, d);
+                return t => arc(i(t));
+            });
+
+        const legend = svg.selectAll(".legend")
+            .data(distribution)
+            .enter()
+            .append("g")
+            .attr("transform", (d, i) => `translate(${radius + 20}, ${-radius + 20 + i * 20})`);
+
+        legend.append("rect")
+            .attr("width", 10)
+            .attr("height", 10)
+            .attr("rx", 2)
+            .attr("fill", (d, i) => colores[i % colores.length]);
+
+        legend.append("text")
+            .attr("x", 18)
+            .attr("y", 10)
+            .text(d => {
+                const label = d.categoria.length > 15 ? d.categoria.substring(0, 12) + "..." : d.categoria;
+                return `${label} (${d.count})`;
+            })
+            .style("font-size", "10px")
+            .style("font-weight", "bold")
+            .style("fill", "#64748b");
+
     } catch (e) {
         console.error("Error al inicializar gráficos con datos reales:", e);
     }
@@ -748,9 +760,8 @@ async function cargarCategoriasDinamicas() {
         const alertCategorySelect = document.getElementById("alert-category");
         const filterCategorySelect = document.getElementById("filter-category");
 
-        // Rellenar el desplegable de categorías en el modal de alerta
         if (alertCategorySelect) {
-            alertCategorySelect.innerHTML = ''; // Limpiar opciones existentes
+            alertCategorySelect.innerHTML = '';
             categorias.forEach(cat => {
                 const option = document.createElement("option");
                 option.value = cat;
@@ -758,11 +769,10 @@ async function cargarCategoriasDinamicas() {
                 alertCategorySelect.appendChild(option);
             });
 
-            // Rellenar el desplegable de frecuencia en el modal de alerta
             const alertFrequencySelect = document.getElementById("alert-frequency");
             if (alertFrequencySelect) {
                 alertFrequencySelect.innerHTML = '';
-                ['DIARIA', 'SEMANAL'].forEach(freq => { // Opciones de frecuencia
+                ['DIARIA', 'SEMANAL'].forEach(freq => {
                     const option = document.createElement("option");
                     option.value = freq;
                     option.innerText = freq;
@@ -771,7 +781,6 @@ async function cargarCategoriasDinamicas() {
             }
         }
 
-        // Rellenar el desplegable de filtro de categorías en la sección de fuentes
         if (filterCategorySelect) {
             filterCategorySelect.innerHTML = ''; 
             const defaultOpt = document.createElement("option");

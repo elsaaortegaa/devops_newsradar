@@ -13,6 +13,10 @@ pip install -r requirements.txt
 cd backend
 python -m uvicorn main:app --reload
 
+# comandos docker
+docker compose down --volumes # Detiene y elimina los contenedores y volúmenes (incluida la DB)
+docker compose up --build  # Reconstruye las imágenes y levanta los servicios en segundo plano
+
 # acceder al html con el htpps del comando
 
 

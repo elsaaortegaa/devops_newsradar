@@ -6,6 +6,7 @@
     <title>NEWSRADAR X | Sistema de Monitorización</title>
     <link rel="stylesheet" href="theme.css">
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
@@ -113,6 +114,11 @@
                 <button onclick="navegar('notificaciones')" id="btn-notificaciones" class="nav-item w-full flex items-center p-3 text-xs font-bold rounded-xl transition-all"><i class="fa-solid fa-envelope mr-3 w-5"></i> NOTIFICACIONES</button>
                 <button onclick="navegar('perfil')" id="btn-perfil" class="nav-item w-full flex items-center p-3 text-xs font-bold rounded-xl transition-all"><i class="fa-solid fa-user mr-3 w-5"></i> PERFIL</button>
             </nav>
+            <div class="p-4 border-t border-slate-800 mt-auto">
+                <button onclick="logout()" class="w-full flex items-center p-3 text-xs font-bold text-red-400 hover:bg-red-500/10 rounded-xl transition-all uppercase tracking-widest">
+                    <i class="fa-solid fa-right-from-bracket mr-3 w-5"></i> Cerrar Sesión
+                </button>
+            </div>
         </aside>
 
         <main class="flex-1 flex flex-col min-w-0">
@@ -323,10 +329,10 @@
     <template id="tpl-notificacion">
         <div class="bg-white p-6 rounded-3xl border border-slate-100 flex items-center justify-between shadow-sm hover:border-blue-200 transition">
             <div class="flex items-center gap-6">
-                <div class="w-12 h-12 bg-blue-50 rounded-2xl flex items-center justify-center text-blue-600"><i class="fa-solid fa-envelope-open"></i></div>
+                <div class="w-12 h-12 bg-blue-50 rounded-2xl flex items-center justify-center text-blue-600 notif-icon"><i class="fa-solid fa-envelope-open"></i></div>
                 <div>
                     <h4 class="font-black text-slate-800 text-xs uppercase notif-asunto"></h4>
-                    <p class="text-[9px] font-bold text-slate-400 uppercase notif-cuerpo"></p>
+                    <p class="text-[9px] font-bold text-slate-400 uppercase notif-cuerpo"></p> 
                 </div>
             </div>
             <div class="flex items-center gap-6">
