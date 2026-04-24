@@ -1,0 +1,1105 @@
+from __future__ import annotations
+
+import hashlib
+from datetime import datetime, timezone
+from typing import Dict, List, Optional
+from uuid import uuid4
+
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Response, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, EmailStr, Field, HttpUrl
+
+app = FastAPI(
+    title="NewsRadar API",
+    version="1.0.0",
+    description="API REST para gestión de usuarios, alertas, notificaciones, fuentes y canales RSS.",
+)
+
+# ---------------------------------------------------------------------------
+# CORS – necesario para el frontend
+# ---------------------------------------------------------------------------
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+API_PREFIX = "/api/v1"
+security = HTTPBearer(auto_error=False)
+
+
+# ---------------------------------------------------------------------------
+# Utilidades de seguridad
+# ---------------------------------------------------------------------------
+
+def hash_password(password: str) -> str:
+    """Devuelve el hash SHA-256 de la contraseña."""
+    return hashlib.sha256(password.encode()).hexdigest()
+
+
+# ---------------------------------------------------------------------------
+# Modelos Pydantic
+# ---------------------------------------------------------------------------
+
+class Metric(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    value: float
+
+
+class RoleBase(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+
+
+class RoleCreate(RoleBase):
+    pass
+
+
+class RoleUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=100)
+
+
+class Role(RoleBase):
+    id: int
+
+
+class UserBase(BaseModel):
+    email: EmailStr
+    first_name: str = Field(..., min_length=1, max_length=120)
+    last_name: str = Field(..., min_length=1, max_length=120)
+    organization: str = Field(..., min_length=1, max_length=180)
+    role_ids: List[int] = Field(default_factory=list)
+
+
+class UserCreate(UserBase):
+    password: str = Field(..., min_length=6, max_length=128)
+
+
+class UserUpdate(BaseModel):
+    email: Optional[EmailStr] = None
+    first_name: Optional[str] = Field(None, min_length=1, max_length=120)
+    last_name: Optional[str] = Field(None, min_length=1, max_length=120)
+    organization: Optional[str] = Field(None, min_length=1, max_length=180)
+    role_ids: Optional[List[int]] = None
+    password: Optional[str] = Field(None, min_length=6, max_length=128)
+
+
+class User(UserBase):
+    id: int
+
+
+class UserInDB(User):
+    password: str  # contraseña hasheada
+
+
+class AlertCategoryItem(BaseModel):
+    code: str = Field(..., min_length=1, max_length=60)
+    label: str = Field(..., min_length=1, max_length=120)
+
+
+class AlertBase(BaseModel):
+    name: str = Field(..., min_length=1, max_length=200)
+    descriptors: List[str] = Field(default_factory=list)
+    categories: List[AlertCategoryItem] = Field(default_factory=list)
+    cron_expression: str = Field(..., min_length=1, max_length=120)
+
+
+class AlertCreate(AlertBase):
+    pass
+
+
+class AlertUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=200)
+    descriptors: Optional[List[str]] = None
+    categories: Optional[List[AlertCategoryItem]] = None
+    cron_expression: Optional[str] = Field(None, min_length=1, max_length=120)
+
+
+class Alert(AlertBase):
+    id: int
+    user_id: int
+
+
+class CategoryBase(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    source: str = Field(default="IPTC", pattern="^IPTC$")
+
+
+class CategoryCreate(CategoryBase):
+    pass
+
+
+class CategoryUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=120)
+    source: Optional[str] = Field(None, pattern="^IPTC$")
+
+
+class Category(CategoryBase):
+    id: int
+
+
+class NotificationBase(BaseModel):
+    timestamp: datetime
+    metrics: List[Metric] = Field(default_factory=list)
+
+
+class NotificationCreate(NotificationBase):
+    pass
+
+
+class NotificationUpdate(BaseModel):
+    timestamp: Optional[datetime] = None
+    metrics: Optional[List[Metric]] = None
+
+
+class Notification(NotificationBase):
+    id: int
+    alert_id: int
+
+
+class InformationSourceBase(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    url: HttpUrl
+
+
+class InformationSourceCreate(InformationSourceBase):
+    pass
+
+
+class InformationSourceUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=120)
+    url: Optional[HttpUrl] = None
+
+
+class InformationSource(InformationSourceBase):
+    id: int
+
+
+class RSSChannelBase(BaseModel):
+    url: HttpUrl
+    category_id: int
+
+
+class RSSChannelCreate(RSSChannelBase):
+    pass
+
+
+class RSSChannelUpdate(BaseModel):
+    url: Optional[HttpUrl] = None
+    category_id: Optional[int] = None
+
+
+class RSSChannel(RSSChannelBase):
+    id: int
+    information_source_id: int
+
+
+class StatsBase(BaseModel):
+    metrics: List[Metric] = Field(default_factory=list)
+
+
+class StatsCreate(StatsBase):
+    pass
+
+
+class StatsUpdate(BaseModel):
+    metrics: Optional[List[Metric]] = None
+
+
+class Stats(StatsBase):
+    id: int
+
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+
+
+class ResetPasswordRequest(BaseModel):
+    email: EmailStr
+    new_password: str = Field(..., min_length=6, max_length=128)
+
+
+# Modelo de respuesta para el procesamiento RSS
+class RSSProcessResult(BaseModel):
+    alert_id: int
+    noticias_encontradas: int
+    terminos_utilizados: List[str]
+    notification_id: int
+
+
+# ---------------------------------------------------------------------------
+# Almacenamiento in-memory (siguiendo la arquitectura de la plantilla)
+# ---------------------------------------------------------------------------
+
+roles_store: Dict[int, Role] = {}
+users_store: Dict[int, UserInDB] = {}
+alerts_store: Dict[int, Alert] = {}
+categories_store: Dict[int, Category] = {}
+notifications_store: Dict[int, Notification] = {}
+information_sources_store: Dict[int, InformationSource] = {}
+rss_channels_store: Dict[int, RSSChannel] = {}
+stats_store: Dict[int, Stats] = {}
+
+active_tokens: Dict[str, int] = {}
+
+counters = {
+    "roles": 1,
+    "users": 1,
+    "alerts": 1,
+    "categories": 1,
+    "notifications": 1,
+    "information_sources": 1,
+    "rss_channels": 1,
+    "stats": 1,
+}
+
+
+def next_id(counter_key: str) -> int:
+    value = counters[counter_key]
+    counters[counter_key] += 1
+    return value
+
+
+# ---------------------------------------------------------------------------
+# Helpers de validación
+# ---------------------------------------------------------------------------
+
+def ensure_role_ids_exist(role_ids: List[int]) -> None:
+    missing = [role_id for role_id in role_ids if role_id not in roles_store]
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Roles no encontrados: {missing}",
+        )
+
+
+def ensure_user_exists(user_id: int) -> None:
+    if user_id not in users_store:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+
+
+def ensure_alert_for_user(user_id: int, alert_id: int) -> Alert:
+    alert = alerts_store.get(alert_id)
+    if not alert or alert.user_id != user_id:
+        raise HTTPException(status_code=404, detail="Alerta no encontrada para el usuario")
+    return alert
+
+
+def ensure_notification_for_alert(alert_id: int, notification_id: int) -> Notification:
+    notification = notifications_store.get(notification_id)
+    if not notification or notification.alert_id != alert_id:
+        raise HTTPException(status_code=404, detail="Notificación no encontrada para la alerta")
+    return notification
+
+
+def ensure_information_source_exists(source_id: int) -> None:
+    if source_id not in information_sources_store:
+        raise HTTPException(status_code=404, detail="Fuente de información no encontrada")
+
+
+def ensure_category_exists(category_id: int) -> None:
+    if category_id not in categories_store:
+        raise HTTPException(status_code=404, detail="Categoría no encontrada")
+
+
+def ensure_rss_for_source(source_id: int, channel_id: int) -> RSSChannel:
+    channel = rss_channels_store.get(channel_id)
+    if not channel or channel.information_source_id != source_id:
+        raise HTTPException(status_code=404, detail="Canal RSS no encontrado para la fuente")
+    return channel
+
+
+def sanitize_user(user: UserInDB) -> User:
+    return User(
+        id=user.id,
+        email=user.email,
+        first_name=user.first_name,
+        last_name=user.last_name,
+        organization=user.organization,
+        role_ids=user.role_ids,
+    )
+
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+) -> UserInDB:
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise HTTPException(status_code=401, detail="Token inválido o ausente")
+
+    user_id = active_tokens.get(credentials.credentials)
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Token inválido o expirado")
+
+    user = users_store.get(user_id)
+    if not user:
+        raise HTTPException(status_code=401, detail="Usuario inválido")
+
+    return user
+
+
+# ---------------------------------------------------------------------------
+# Datos iniciales (seed)
+# ---------------------------------------------------------------------------
+
+def create_seed_data() -> None:
+    if roles_store:
+        return
+
+    # Roles
+    admin_role_id = next_id("roles")
+    roles_store[admin_role_id] = Role(id=admin_role_id, name="admin")
+
+    user_role_id = next_id("roles")
+    roles_store[user_role_id] = Role(id=user_role_id, name="user")
+
+    reader_role_id = next_id("roles")
+    roles_store[reader_role_id] = Role(id=reader_role_id, name="lector")
+
+    # Usuario administrador inicial (contraseña hasheada)
+    admin_user_id = next_id("users")
+    users_store[admin_user_id] = UserInDB(
+        id=admin_user_id,
+        email="admin@newsradar.com",
+        first_name="Admin",
+        last_name="NewsRadar",
+        organization="NewsRadar",
+        role_ids=[admin_role_id],
+        password=hash_password("admin123"),
+    )
+
+    # Categorías IPTC de primer nivel
+    iptc_categories = [
+        "Arts, Culture, Entertainment and Media",
+        "Crime, Law and Justice",
+        "Disaster, Accident and Emergency Incident",
+        "Economy, Business and Finance",
+        "Education",
+        "Environment",
+        "Health",
+        "Human Interest",
+        "Labour",
+        "Lifestyle and Leisure",
+        "Politics",
+        "Religion",
+        "Science and Technology",
+        "Society",
+        "Sport",
+        "Unrest, Conflicts and War",
+        "Weather",
+    ]
+    for cat_name in iptc_categories:
+        cat_id = next_id("categories")
+        categories_store[cat_id] = Category(id=cat_id, name=cat_name, source="IPTC")
+
+
+@app.on_event("startup")
+def on_startup() -> None:
+    create_seed_data()
+
+
+# ---------------------------------------------------------------------------
+# Sistema
+# ---------------------------------------------------------------------------
+
+@app.get(f"{API_PREFIX}/health", tags=["system"])
+def health() -> dict:
+    return {"status": "ok", "timestamp": datetime.now(timezone.utc).isoformat()}
+
+
+# ---------------------------------------------------------------------------
+# Autenticación
+# ---------------------------------------------------------------------------
+
+@app.post(f"{API_PREFIX}/auth/login", response_model=TokenResponse, tags=["auth"])
+def login(payload: LoginRequest) -> TokenResponse:
+    user = next((u for u in users_store.values() if u.email == payload.email), None)
+    if user is None or user.password != hash_password(payload.password):
+        raise HTTPException(status_code=401, detail="Credenciales inválidas")
+
+    token = str(uuid4())
+    active_tokens[token] = user.id
+    return TokenResponse(access_token=token)
+
+
+@app.post(f"{API_PREFIX}/auth/register", response_model=User, tags=["auth"])
+def register(payload: UserCreate) -> User:
+    if any(user.email == payload.email for user in users_store.values()):
+        raise HTTPException(status_code=409, detail="El email ya está registrado")
+
+    ensure_role_ids_exist(payload.role_ids)
+
+    data = payload.model_dump()
+    data["password"] = hash_password(data["password"])
+
+    user_id = next_id("users")
+    user_db = UserInDB(id=user_id, **data)
+    users_store[user_id] = user_db
+    return sanitize_user(user_db)
+
+
+@app.post(
+    f"{API_PREFIX}/auth/reset-password",
+    response_model=dict,
+    tags=["auth"],
+)
+def reset_password(payload: ResetPasswordRequest) -> dict:
+    """Permite cambiar la contraseña de un usuario dado su email."""
+    user = next((u for u in users_store.values() if u.email == payload.email), None)
+    if not user:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+
+    updated = user.model_copy(update={"password": hash_password(payload.new_password)})
+    users_store[user.id] = updated
+    return {"message": "Contraseña actualizada correctamente"}
+
+
+# ---------------------------------------------------------------------------
+# Usuarios
+# ---------------------------------------------------------------------------
+
+@app.get(f"{API_PREFIX}/users", response_model=List[User], tags=["users"])
+def list_users(_: UserInDB = Depends(get_current_user)) -> List[User]:
+    return [sanitize_user(user) for user in users_store.values()]
+
+
+@app.post(f"{API_PREFIX}/users", response_model=User, status_code=201, tags=["users"])
+def create_user(payload: UserCreate, _: UserInDB = Depends(get_current_user)) -> User:
+    if any(user.email == payload.email for user in users_store.values()):
+        raise HTTPException(status_code=409, detail="El email ya está registrado")
+
+    ensure_role_ids_exist(payload.role_ids)
+
+    data = payload.model_dump()
+    data["password"] = hash_password(data["password"])
+
+    user_id = next_id("users")
+    user_db = UserInDB(id=user_id, **data)
+    users_store[user_id] = user_db
+    return sanitize_user(user_db)
+
+
+@app.get(f"{API_PREFIX}/users/{{user_id}}", response_model=User, tags=["users"])
+def get_user(user_id: int, _: UserInDB = Depends(get_current_user)) -> User:
+    user = users_store.get(user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+    return sanitize_user(user)
+
+
+@app.put(f"{API_PREFIX}/users/{{user_id}}", response_model=User, tags=["users"])
+def update_user(user_id: int, payload: UserUpdate, _: UserInDB = Depends(get_current_user)) -> User:
+    user = users_store.get(user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+
+    data = payload.model_dump(exclude_unset=True)
+    if "email" in data and any(u.email == data["email"] and u.id != user_id for u in users_store.values()):
+        raise HTTPException(status_code=409, detail="El email ya está registrado")
+    if "role_ids" in data:
+        ensure_role_ids_exist(data["role_ids"])
+    if "password" in data:
+        data["password"] = hash_password(data["password"])
+
+    updated = user.model_copy(update=data)
+    users_store[user_id] = updated
+    return sanitize_user(updated)
+
+
+@app.delete(
+    f"{API_PREFIX}/users/{{user_id}}",
+    status_code=204,
+    response_model=None,
+    response_class=Response,
+    tags=["users"],
+)
+def delete_user(user_id: int, _: UserInDB = Depends(get_current_user)) -> None:
+    if user_id not in users_store:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+
+    alert_ids = [alert.id for alert in alerts_store.values() if alert.user_id == user_id]
+    for alert_id in alert_ids:
+        notification_ids = [n.id for n in notifications_store.values() if n.alert_id == alert_id]
+        for notification_id in notification_ids:
+            notifications_store.pop(notification_id, None)
+        alerts_store.pop(alert_id, None)
+
+    users_store.pop(user_id, None)
+
+
+# ---------------------------------------------------------------------------
+# Roles
+# ---------------------------------------------------------------------------
+
+@app.get(f"{API_PREFIX}/roles", response_model=List[Role], tags=["roles"])
+def list_roles(_: UserInDB = Depends(get_current_user)) -> List[Role]:
+    return list(roles_store.values())
+
+
+@app.post(f"{API_PREFIX}/roles", response_model=Role, status_code=201, tags=["roles"])
+def create_role(payload: RoleCreate, _: UserInDB = Depends(get_current_user)) -> Role:
+    role_id = next_id("roles")
+    role = Role(id=role_id, **payload.model_dump())
+    roles_store[role_id] = role
+    return role
+
+
+@app.get(f"{API_PREFIX}/roles/{{role_id}}", response_model=Role, tags=["roles"])
+def get_role(role_id: int, _: UserInDB = Depends(get_current_user)) -> Role:
+    role = roles_store.get(role_id)
+    if not role:
+        raise HTTPException(status_code=404, detail="Rol no encontrado")
+    return role
+
+
+@app.put(f"{API_PREFIX}/roles/{{role_id}}", response_model=Role, tags=["roles"])
+def update_role(role_id: int, payload: RoleUpdate, _: UserInDB = Depends(get_current_user)) -> Role:
+    role = roles_store.get(role_id)
+    if not role:
+        raise HTTPException(status_code=404, detail="Rol no encontrado")
+    updated = role.model_copy(update=payload.model_dump(exclude_unset=True))
+    roles_store[role_id] = updated
+    return updated
+
+
+@app.delete(
+    f"{API_PREFIX}/roles/{{role_id}}",
+    status_code=204,
+    response_model=None,
+    response_class=Response,
+    tags=["roles"],
+)
+def delete_role(role_id: int, _: UserInDB = Depends(get_current_user)) -> None:
+    if role_id not in roles_store:
+        raise HTTPException(status_code=404, detail="Rol no encontrado")
+
+    for user in users_store.values():
+        if role_id in user.role_ids:
+            raise HTTPException(
+                status_code=409,
+                detail="No se puede eliminar un rol asignado a usuarios",
+            )
+
+    roles_store.pop(role_id, None)
+
+
+# ---------------------------------------------------------------------------
+# Alertas
+# ---------------------------------------------------------------------------
+
+@app.get(
+    f"{API_PREFIX}/users/{{user_id}}/alerts",
+    response_model=List[Alert],
+    tags=["alerts"],
+)
+def list_user_alerts(user_id: int, _: UserInDB = Depends(get_current_user)) -> List[Alert]:
+    ensure_user_exists(user_id)
+    return [alert for alert in alerts_store.values() if alert.user_id == user_id]
+
+
+@app.post(
+    f"{API_PREFIX}/users/{{user_id}}/alerts",
+    response_model=Alert,
+    status_code=201,
+    tags=["alerts"],
+)
+def create_user_alert(user_id: int, payload: AlertCreate, _: UserInDB = Depends(get_current_user)) -> Alert:
+    ensure_user_exists(user_id)
+
+    # Máximo 20 alertas por usuario (Objetivo 1 del enunciado)
+    user_alerts = [a for a in alerts_store.values() if a.user_id == user_id]
+    if len(user_alerts) >= 20:
+        raise HTTPException(
+            status_code=409,
+            detail="Se ha alcanzado el límite máximo de 20 alertas por usuario",
+        )
+
+    alert_id = next_id("alerts")
+    alert = Alert(id=alert_id, user_id=user_id, **payload.model_dump())
+    alerts_store[alert_id] = alert
+    return alert
+
+
+@app.get(
+    f"{API_PREFIX}/users/{{user_id}}/alerts/{{alert_id}}",
+    response_model=Alert,
+    tags=["alerts"],
+)
+def get_user_alert(user_id: int, alert_id: int, _: UserInDB = Depends(get_current_user)) -> Alert:
+    return ensure_alert_for_user(user_id, alert_id)
+
+
+@app.put(
+    f"{API_PREFIX}/users/{{user_id}}/alerts/{{alert_id}}",
+    response_model=Alert,
+    tags=["alerts"],
+)
+def update_user_alert(
+    user_id: int,
+    alert_id: int,
+    payload: AlertUpdate,
+    _: UserInDB = Depends(get_current_user),
+) -> Alert:
+    alert = ensure_alert_for_user(user_id, alert_id)
+    updated = alert.model_copy(update=payload.model_dump(exclude_unset=True))
+    alerts_store[alert_id] = updated
+    return updated
+
+
+@app.delete(
+    f"{API_PREFIX}/users/{{user_id}}/alerts/{{alert_id}}",
+    status_code=204,
+    response_model=None,
+    response_class=Response,
+    tags=["alerts"],
+)
+def delete_user_alert(user_id: int, alert_id: int, _: UserInDB = Depends(get_current_user)) -> None:
+    ensure_alert_for_user(user_id, alert_id)
+    notification_ids = [n.id for n in notifications_store.values() if n.alert_id == alert_id]
+    for notification_id in notification_ids:
+        notifications_store.pop(notification_id, None)
+    alerts_store.pop(alert_id, None)
+
+
+# ---------------------------------------------------------------------------
+# Procesamiento RSS de una alerta (Objetivos 1, 2 y 3 del enunciado)
+# ---------------------------------------------------------------------------
+
+def _run_rss_processing(alert_id: int) -> None:
+    """
+    Tarea en segundo plano: procesa los canales RSS asociados a la alerta,
+    genera sinónimos con IA y crea una Notificación con los resultados.
+    """
+    try:
+        from app.rss_engine import procesar_rss_y_clasificar
+    except ImportError:
+        from rss_engine import procesar_rss_y_clasificar
+
+    alert = alerts_store.get(alert_id)
+    if not alert:
+        return
+
+    # Obtenemos las URLs de los canales RSS almacenados en el sistema
+    rss_urls = [str(ch.url) for ch in rss_channels_store.values()]
+
+    # Usamos el primer descriptor como keyword principal
+    keyword = alert.descriptors[0] if alert.descriptors else alert.name
+    categoria = alert.categories[0].label if alert.categories else "General"
+
+    noticias, terminos = procesar_rss_y_clasificar(keyword, categoria, fuentes=rss_urls or None)
+
+    # Creamos la notificación con las métricas del procesamiento
+    notification_id = next_id("notifications")
+    metrics = [
+        Metric(name="noticias_encontradas", value=float(len(noticias))),
+        Metric(name="terminos_buscados", value=float(len(terminos))),
+    ]
+    notification = Notification(
+        id=notification_id,
+        alert_id=alert_id,
+        timestamp=datetime.now(timezone.utc),
+        metrics=metrics,
+    )
+    notifications_store[notification_id] = notification
+
+    # Simulación de envío de notificación por email (Objetivo 3)
+    print(f"--- NOTIFICACIÓN NEWSRADAR ---")
+    print(f"Alerta: {alert.name}")
+    print(f"Noticias detectadas: {len(noticias)}")
+    print(f"Términos utilizados: {terminos}")
+    print(f"-----------------------------")
+
+
+@app.post(
+    f"{API_PREFIX}/users/{{user_id}}/alerts/{{alert_id}}/process",
+    response_model=dict,
+    status_code=202,
+    tags=["alerts"],
+)
+def trigger_rss_processing(
+    user_id: int,
+    alert_id: int,
+    background_tasks: BackgroundTasks,
+    _: UserInDB = Depends(get_current_user),
+) -> dict:
+    """
+    Lanza el procesamiento RSS de una alerta en segundo plano.
+    Objetivo 1 y 3 del enunciado: monitorización y notificaciones.
+    """
+    ensure_alert_for_user(user_id, alert_id)
+    background_tasks.add_task(_run_rss_processing, alert_id)
+    return {"message": "Procesamiento RSS iniciado en segundo plano", "alert_id": alert_id}
+
+
+# ---------------------------------------------------------------------------
+# Notificaciones
+# ---------------------------------------------------------------------------
+
+@app.get(
+    f"{API_PREFIX}/users/{{user_id}}/alerts/{{alert_id}}/notifications",
+    response_model=List[Notification],
+    tags=["notifications"],
+)
+def list_alert_notifications(
+    user_id: int,
+    alert_id: int,
+    _: UserInDB = Depends(get_current_user),
+) -> List[Notification]:
+    ensure_alert_for_user(user_id, alert_id)
+    return [item for item in notifications_store.values() if item.alert_id == alert_id]
+
+
+@app.post(
+    f"{API_PREFIX}/users/{{user_id}}/alerts/{{alert_id}}/notifications",
+    response_model=Notification,
+    status_code=201,
+    tags=["notifications"],
+)
+def create_alert_notification(
+    user_id: int,
+    alert_id: int,
+    payload: NotificationCreate,
+    _: UserInDB = Depends(get_current_user),
+) -> Notification:
+    ensure_alert_for_user(user_id, alert_id)
+    notification_id = next_id("notifications")
+    notification = Notification(id=notification_id, alert_id=alert_id, **payload.model_dump())
+    notifications_store[notification_id] = notification
+    return notification
+
+
+@app.get(
+    f"{API_PREFIX}/users/{{user_id}}/alerts/{{alert_id}}/notifications/{{notification_id}}",
+    response_model=Notification,
+    tags=["notifications"],
+)
+def get_alert_notification(
+    user_id: int,
+    alert_id: int,
+    notification_id: int,
+    _: UserInDB = Depends(get_current_user),
+) -> Notification:
+    ensure_alert_for_user(user_id, alert_id)
+    return ensure_notification_for_alert(alert_id, notification_id)
+
+
+@app.put(
+    f"{API_PREFIX}/users/{{user_id}}/alerts/{{alert_id}}/notifications/{{notification_id}}",
+    response_model=Notification,
+    tags=["notifications"],
+)
+def update_alert_notification(
+    user_id: int,
+    alert_id: int,
+    notification_id: int,
+    payload: NotificationUpdate,
+    _: UserInDB = Depends(get_current_user),
+) -> Notification:
+    ensure_alert_for_user(user_id, alert_id)
+    notification = ensure_notification_for_alert(alert_id, notification_id)
+    updated = notification.model_copy(update=payload.model_dump(exclude_unset=True))
+    notifications_store[notification_id] = updated
+    return updated
+
+
+@app.delete(
+    f"{API_PREFIX}/users/{{user_id}}/alerts/{{alert_id}}/notifications/{{notification_id}}",
+    status_code=204,
+    response_model=None,
+    response_class=Response,
+    tags=["notifications"],
+)
+def delete_alert_notification(
+    user_id: int,
+    alert_id: int,
+    notification_id: int,
+    _: UserInDB = Depends(get_current_user),
+) -> None:
+    ensure_alert_for_user(user_id, alert_id)
+    ensure_notification_for_alert(alert_id, notification_id)
+    notifications_store.pop(notification_id, None)
+
+
+# ---------------------------------------------------------------------------
+# Categorías
+# ---------------------------------------------------------------------------
+
+@app.get(f"{API_PREFIX}/categories", response_model=List[Category], tags=["categories"])
+def list_categories(_: UserInDB = Depends(get_current_user)) -> List[Category]:
+    return list(categories_store.values())
+
+
+@app.post(f"{API_PREFIX}/categories", response_model=Category, status_code=201, tags=["categories"])
+def create_category(payload: CategoryCreate, _: UserInDB = Depends(get_current_user)) -> Category:
+    category_id = next_id("categories")
+    category = Category(id=category_id, **payload.model_dump())
+    categories_store[category_id] = category
+    return category
+
+
+@app.get(f"{API_PREFIX}/categories/{{category_id}}", response_model=Category, tags=["categories"])
+def get_category(category_id: int, _: UserInDB = Depends(get_current_user)) -> Category:
+    category = categories_store.get(category_id)
+    if not category:
+        raise HTTPException(status_code=404, detail="Categoría no encontrada")
+    return category
+
+
+@app.put(f"{API_PREFIX}/categories/{{category_id}}", response_model=Category, tags=["categories"])
+def update_category(category_id: int, payload: CategoryUpdate, _: UserInDB = Depends(get_current_user)) -> Category:
+    category = categories_store.get(category_id)
+    if not category:
+        raise HTTPException(status_code=404, detail="Categoría no encontrada")
+    updated = category.model_copy(update=payload.model_dump(exclude_unset=True))
+    categories_store[category_id] = updated
+    return updated
+
+
+@app.delete(
+    f"{API_PREFIX}/categories/{{category_id}}",
+    status_code=204,
+    response_model=None,
+    response_class=Response,
+    tags=["categories"],
+)
+def delete_category(category_id: int, _: UserInDB = Depends(get_current_user)) -> None:
+    if category_id not in categories_store:
+        raise HTTPException(status_code=404, detail="Categoría no encontrada")
+
+    for channel in rss_channels_store.values():
+        if channel.category_id == category_id:
+            raise HTTPException(status_code=409, detail="Categoría asociada a canales RSS")
+
+    categories_store.pop(category_id, None)
+
+
+# ---------------------------------------------------------------------------
+# Fuentes de información
+# ---------------------------------------------------------------------------
+
+@app.get(
+    f"{API_PREFIX}/information-sources",
+    response_model=List[InformationSource],
+    tags=["information-sources"],
+)
+def list_information_sources(_: UserInDB = Depends(get_current_user)) -> List[InformationSource]:
+    return list(information_sources_store.values())
+
+
+@app.post(
+    f"{API_PREFIX}/information-sources",
+    response_model=InformationSource,
+    status_code=201,
+    tags=["information-sources"],
+)
+def create_information_source(
+    payload: InformationSourceCreate,
+    _: UserInDB = Depends(get_current_user),
+) -> InformationSource:
+    source_id = next_id("information_sources")
+    source = InformationSource(id=source_id, **payload.model_dump())
+    information_sources_store[source_id] = source
+    return source
+
+
+@app.get(
+    f"{API_PREFIX}/information-sources/{{source_id}}",
+    response_model=InformationSource,
+    tags=["information-sources"],
+)
+def get_information_source(source_id: int, _: UserInDB = Depends(get_current_user)) -> InformationSource:
+    source = information_sources_store.get(source_id)
+    if not source:
+        raise HTTPException(status_code=404, detail="Fuente de información no encontrada")
+    return source
+
+
+@app.put(
+    f"{API_PREFIX}/information-sources/{{source_id}}",
+    response_model=InformationSource,
+    tags=["information-sources"],
+)
+def update_information_source(
+    source_id: int,
+    payload: InformationSourceUpdate,
+    _: UserInDB = Depends(get_current_user),
+) -> InformationSource:
+    source = information_sources_store.get(source_id)
+    if not source:
+        raise HTTPException(status_code=404, detail="Fuente de información no encontrada")
+    updated = source.model_copy(update=payload.model_dump(exclude_unset=True))
+    information_sources_store[source_id] = updated
+    return updated
+
+
+@app.delete(
+    f"{API_PREFIX}/information-sources/{{source_id}}",
+    status_code=204,
+    response_model=None,
+    response_class=Response,
+    tags=["information-sources"],
+)
+def delete_information_source(source_id: int, _: UserInDB = Depends(get_current_user)) -> None:
+    if source_id not in information_sources_store:
+        raise HTTPException(status_code=404, detail="Fuente de información no encontrada")
+
+    channel_ids = [
+        channel.id
+        for channel in rss_channels_store.values()
+        if channel.information_source_id == source_id
+    ]
+    for channel_id in channel_ids:
+        rss_channels_store.pop(channel_id, None)
+
+    information_sources_store.pop(source_id, None)
+
+
+# ---------------------------------------------------------------------------
+# Canales RSS
+# ---------------------------------------------------------------------------
+
+@app.get(
+    f"{API_PREFIX}/information-sources/{{source_id}}/rss-channels",
+    response_model=List[RSSChannel],
+    tags=["rss-channels"],
+)
+def list_source_channels(source_id: int, _: UserInDB = Depends(get_current_user)) -> List[RSSChannel]:
+    ensure_information_source_exists(source_id)
+    return [
+        channel
+        for channel in rss_channels_store.values()
+        if channel.information_source_id == source_id
+    ]
+
+
+@app.post(
+    f"{API_PREFIX}/information-sources/{{source_id}}/rss-channels",
+    response_model=RSSChannel,
+    status_code=201,
+    tags=["rss-channels"],
+)
+def create_source_channel(
+    source_id: int,
+    payload: RSSChannelCreate,
+    _: UserInDB = Depends(get_current_user),
+) -> RSSChannel:
+    ensure_information_source_exists(source_id)
+    ensure_category_exists(payload.category_id)
+
+    channel_id = next_id("rss_channels")
+    channel = RSSChannel(
+        id=channel_id,
+        information_source_id=source_id,
+        **payload.model_dump(),
+    )
+    rss_channels_store[channel_id] = channel
+    return channel
+
+
+@app.get(
+    f"{API_PREFIX}/information-sources/{{source_id}}/rss-channels/{{channel_id}}",
+    response_model=RSSChannel,
+    tags=["rss-channels"],
+)
+def get_source_channel(
+    source_id: int,
+    channel_id: int,
+    _: UserInDB = Depends(get_current_user),
+) -> RSSChannel:
+    ensure_information_source_exists(source_id)
+    return ensure_rss_for_source(source_id, channel_id)
+
+
+@app.put(
+    f"{API_PREFIX}/information-sources/{{source_id}}/rss-channels/{{channel_id}}",
+    response_model=RSSChannel,
+    tags=["rss-channels"],
+)
+def update_source_channel(
+    source_id: int,
+    channel_id: int,
+    payload: RSSChannelUpdate,
+    _: UserInDB = Depends(get_current_user),
+) -> RSSChannel:
+    ensure_information_source_exists(source_id)
+    channel = ensure_rss_for_source(source_id, channel_id)
+
+    update_data = payload.model_dump(exclude_unset=True)
+    if "category_id" in update_data:
+        ensure_category_exists(update_data["category_id"])
+
+    updated = channel.model_copy(update=update_data)
+    rss_channels_store[channel_id] = updated
+    return updated
+
+
+@app.delete(
+    f"{API_PREFIX}/information-sources/{{source_id}}/rss-channels/{{channel_id}}",
+    status_code=204,
+    response_model=None,
+    response_class=Response,
+    tags=["rss-channels"],
+)
+def delete_source_channel(
+    source_id: int,
+    channel_id: int,
+    _: UserInDB = Depends(get_current_user),
+) -> None:
+    ensure_information_source_exists(source_id)
+    ensure_rss_for_source(source_id, channel_id)
+    rss_channels_store.pop(channel_id, None)
+
+
+# ---------------------------------------------------------------------------
+# Stats
+# ---------------------------------------------------------------------------
+
+@app.get(f"{API_PREFIX}/stats", response_model=List[Stats], tags=["stats"])
+def list_stats(_: UserInDB = Depends(get_current_user)) -> List[Stats]:
+    return list(stats_store.values())
+
+
+@app.post(f"{API_PREFIX}/stats", response_model=Stats, status_code=201, tags=["stats"])
+def create_stats(payload: StatsCreate, _: UserInDB = Depends(get_current_user)) -> Stats:
+    stats_id = next_id("stats")
+    stats = Stats(id=stats_id, **payload.model_dump())
+    stats_store[stats_id] = stats
+    return stats
+
+
+@app.get(f"{API_PREFIX}/stats/{{stats_id}}", response_model=Stats, tags=["stats"])
+def get_stats(stats_id: int, _: UserInDB = Depends(get_current_user)) -> Stats:
+    stats = stats_store.get(stats_id)
+    if not stats:
+        raise HTTPException(status_code=404, detail="Stats no encontrados")
+    return stats
+
+
+@app.put(f"{API_PREFIX}/stats/{{stats_id}}", response_model=Stats, tags=["stats"])
+def update_stats(stats_id: int, payload: StatsUpdate, _: UserInDB = Depends(get_current_user)) -> Stats:
+    stats = stats_store.get(stats_id)
+    if not stats:
+        raise HTTPException(status_code=404, detail="Stats no encontrados")
+
+    updated = stats.model_copy(update=payload.model_dump(exclude_unset=True))
+    stats_store[stats_id] = updated
+    return updated
+
+
+@app.delete(
+    f"{API_PREFIX}/stats/{{stats_id}}",
+    status_code=204,
+    response_model=None,
+    response_class=Response,
+    tags=["stats"],
+)
+def delete_stats(stats_id: int, _: UserInDB = Depends(get_current_user)) -> None:
+    if stats_id not in stats_store:
+        raise HTTPException(status_code=404, detail="Stats no encontrados")
+    stats_store.pop(stats_id, None)
