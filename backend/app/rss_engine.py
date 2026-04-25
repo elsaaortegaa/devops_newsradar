@@ -160,24 +160,40 @@ def procesar_rss_y_clasificar(
     keyword: str,
     categoria: str,
     fuentes: Optional[List[str]] = None,
+    noticias_pre_cargadas: Optional[List[dict]] = None,
 ) -> Tuple[List[dict], List[str]]:
     """
     Procesa los canales RSS buscando noticias que contengan la keyword o sus sinónimos.
+    Si se pasan noticias_pre_cargadas, no realiza descargas de red.
 
     Args:
         keyword:   Descriptor principal de la alerta.
         categoria: Categoría IPTC de la alerta.
         fuentes:   Lista de URLs RSS a procesar. Si es None, usa FUENTES_DEFAULT.
+        noticias_pre_cargadas: Opcional, lista de noticias ya descargadas para filtrar.
 
     Returns:
         (noticias, terminos_ia) donde:
           - noticias   : lista de dicts con título, link, resumen y categoría
           - terminos_ia: lista de términos utilizados en la búsqueda
     """
+    terminos_ia = obtener_sinonimos_ia(keyword)
+
+    if noticias_pre_cargadas is not None:
+        encontradas = []
+        for n in noticias_pre_cargadas:
+            # Buscamos en título y resumen (ya normalizados)
+            texto_busqueda = (n["titulo"] + " " + n.get("resumen", "")).lower()
+            if any(re.search(rf"\b{re.escape(term)}\b", texto_busqueda) for term in terminos_ia):
+                # Aseguramos que la categoría sea la de la alerta para la notificación
+                n_copy = n.copy()
+                n_copy["categoria"] = categoria
+                encontradas.append(n_copy)
+        return encontradas, terminos_ia
+
     if not fuentes:
         fuentes = FUENTES_DEFAULT
 
-    terminos_ia = obtener_sinonimos_ia(keyword)
     encontradas: List[dict] = []
 
     for url in fuentes:
@@ -257,7 +273,15 @@ def procesar_todas_las_fuentes_general(fuentes: Optional[List[str]] = None) -> L
             for entrada in feed.entries:
                 titulo = limpiar_texto(str(getattr(entrada, "title", "Sin título")))
                 link = str(getattr(entrada, "link", "#"))
-                
+
+                # Resumen desde distintos campos posibles del RSS
+                resumen_raw = ""
+                if hasattr(entrada, "description"):
+                    resumen_raw = entrada.description
+                elif hasattr(entrada, "summary"):
+                    resumen_raw = entrada.summary
+                resumen = limpiar_texto(resumen_raw)
+
                 # Intentar refinar categoría por título
                 final_cat = categoria_auto
                 for cat, words in keywords_cat.items():
@@ -269,7 +293,7 @@ def procesar_todas_las_fuentes_general(fuentes: Optional[List[str]] = None) -> L
                     "titulo": titulo,
                     "link": link,
                     "categoria": final_cat,
-                    "resumen": titulo[:100] + "..."
+                    "resumen": resumen[:180] + ("..." if len(resumen) > 180 else "")
                 }
                 encontradas.append(noticia)
 

@@ -98,7 +98,7 @@ async function login() {
                 mostrarError("Error al recuperar datos de sesión");
             }
         } else {
-            mostrarError(data.error || "Credenciales incorrectas");
+            mostrarError(data);
         }
     } catch (e) {
         if (e.name === 'AbortError') {
@@ -155,7 +155,7 @@ async function register() {
             if (errorEl) errorEl.classList.add("hidden");
         } else {
             const data = await res.json();
-            mostrarError(data.detail || "Error en el registro");
+            mostrarError(data);
         }
     } catch (e) { 
         mostrarError("Error de servidor"); 
@@ -700,6 +700,12 @@ async function cargarNotificaciones() {
                 node.querySelector(".notif-asunto").innerText = n.alertName;
                 node.querySelector(".notif-cant").innerText = n.metrics[0]?.value || 0;
                 
+                // Distinción visual para notificaciones leídas
+                if (n.read) {
+                    const card = node.querySelector(".bg-white");
+                    if (card) card.classList.replace("bg-white", "bg-slate-50");
+                }
+
                 // Mostrar fecha y hora local
                 const fechaStr = new Date(n.timestamp).toLocaleString('es-ES', {
                     day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
@@ -721,6 +727,34 @@ async function cargarNotificaciones() {
         }
     } catch (e) {
         console.error("Error al cargar notificaciones", e);
+    }
+}
+
+async function marcarTodasComoLeidas() {
+    const userId = localStorage.getItem("user_id");
+    if (!confirm("¿Deseas marcar todas las notificaciones como leídas?")) return;
+    
+    try {
+        const alertsResp = await fetch(`${API_URL}/users/${userId}/alerts`, { headers: getAuthHeaders() });
+        const alerts = await alertsResp.json();
+
+        for (const alert of alerts) {
+            const notifResp = await fetch(`${API_URL}/users/${userId}/alerts/${alert.id}/notifications`, { headers: getAuthHeaders() });
+            const notifications = await notifResp.json();
+            
+            for (const n of notifications) {
+                if (!n.read) {
+                    await fetch(`${API_URL}/users/${userId}/alerts/${alert.id}/notifications/${n.id}`, {
+                        method: 'PUT',
+                        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+                        body: JSON.stringify({ read: true })
+                    });
+                }
+            }
+        }
+        cargarNotificaciones();
+    } catch (e) {
+        console.error("Error al marcar todas como leídas", e);
     }
 }
 
@@ -862,21 +896,49 @@ function toggleAuth(showRegister) {
 
 function mostrarError(msg) {
     const err = document.getElementById("auth-error");
-    if (err) {
-        // Si el error es un objeto de validación de FastAPI, extraemos los mensajes
-        if (typeof msg === 'object') {
-            if (Array.isArray(msg)) {
-                msg = msg.map(e => e.msg).join(", ");
-            } else if (msg.detail) {
-                msg = Array.isArray(msg.detail) ? msg.detail.map(e => e.msg).join(", ") : msg.detail;
-            } else {
-                msg = JSON.stringify(msg);
-            }
+    if (!err) return;
+
+    const fieldMap = {
+        'first_name': 'ID de Usuario',
+        'last_name': 'Nombre y Apellidos',
+        'organization': 'Organización',
+        'email': 'Email',
+        'password': 'Contraseña',
+        'username': 'Usuario'
+    };
+
+    let displayMsg = msg;
+
+    if (typeof msg === 'object' && msg !== null) {
+        const errorDetail = msg.detail || msg;
+        
+        if (Array.isArray(errorDetail)) {
+            displayMsg = errorDetail.map(e => {
+                const fieldKey = e.loc ? e.loc[e.loc.length - 1] : '';
+                const fieldName = fieldMap[fieldKey] || fieldKey;
+                let rawMsg = e.msg || '';
+
+                if (rawMsg.includes('field required')) return `El campo "${fieldName}" es obligatorio`;
+                if (rawMsg.includes('at least')) {
+                    const match = rawMsg.match(/\d+/);
+                    return `El campo "${fieldName}" debe tener al menos ${match ? match[0] : '1'} caracteres`;
+                }
+                if (rawMsg.includes('valid email')) return `El "${fieldName}" no es válido`;
+                
+                return `${fieldName}: ${rawMsg}`;
+            }).join(". ");
+        } else if (typeof errorDetail === 'string') {
+            displayMsg = errorDetail;
+        } else if (msg.error) {
+            displayMsg = msg.error;
+        } else {
+            displayMsg = JSON.stringify(msg);
         }
-        err.innerText = msg;
-        err.classList.remove("hidden");
-        setTimeout(() => err.classList.add("hidden"), 4000);
     }
+
+    err.innerText = displayMsg || "Error desconocido";
+    err.classList.remove("hidden");
+    setTimeout(() => err.classList.add("hidden"), 5000);
 }
 
 function actualizarFecha() {

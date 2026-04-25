@@ -149,6 +149,7 @@ class Category(CategoryBase):
 class NotificationBase(BaseModel):
     timestamp: datetime
     metrics: List[Metric] = Field(default_factory=list)
+    read: bool = False
 
 
 class NotificationCreate(NotificationBase):
@@ -158,6 +159,7 @@ class NotificationCreate(NotificationBase):
 class NotificationUpdate(BaseModel):
     timestamp: Optional[datetime] = None
     metrics: Optional[List[Metric]] = None
+    read: Optional[bool] = None
 
 
 class Notification(NotificationBase):
@@ -466,7 +468,7 @@ async def periodic_news_update():
 
             # Procesar automáticamente todas las alertas de usuario con la nueva información
             for alert_id in list(alerts_store.keys()):
-                _run_rss_processing(alert_id)
+                _run_rss_processing(alert_id, noticias_globales=noticias)
         except Exception as e:
             print(f"[Background Task Error]: {e}", flush=True)
         
@@ -751,7 +753,7 @@ def delete_user_alert(user_id: int, alert_id: int, _: UserInDB = Depends(get_cur
 # Procesamiento RSS de una alerta (Objetivos 1, 2 y 3 del enunciado)
 # ---------------------------------------------------------------------------
 
-def _run_rss_processing(alert_id: int) -> None:
+def _run_rss_processing(alert_id: int, noticias_globales: Optional[List[dict]] = None) -> None:
     """
     Tarea en segundo plano: procesa los canales RSS asociados a la alerta,
     genera sinónimos con IA y crea una Notificación con los resultados.
@@ -760,6 +762,8 @@ def _run_rss_processing(alert_id: int) -> None:
     if not alert:
         return
 
+    print(f"   [Alertas] Comprobando coincidencias para: '{alert.name}'...", flush=True)
+
     # Obtenemos las URLs de los canales RSS almacenados en el sistema
     rss_urls = [str(ch.url) for ch in rss_channels_store.values()]
 
@@ -767,7 +771,13 @@ def _run_rss_processing(alert_id: int) -> None:
     keyword = alert.descriptors[0] if alert.descriptors else alert.name
     categoria = alert.categories[0].label if alert.categories else "General"
 
-    noticias, terminos = procesar_rss_y_clasificar(keyword, categoria, fuentes=rss_urls or None)
+    # Si tenemos noticias globales, las usamos para evitar re-descargar todo
+    noticias, terminos = procesar_rss_y_clasificar(
+        keyword, 
+        categoria, 
+        fuentes=rss_urls or None, 
+        noticias_pre_cargadas=noticias_globales
+    )
 
     # Solo creamos la notificación si realmente hemos encontrado noticias (Objetivo 3)
     if len(noticias) > 0:
@@ -777,6 +787,7 @@ def _run_rss_processing(alert_id: int) -> None:
             alert_id=alert_id,
             timestamp=datetime.now(timezone.utc),
             metrics=[Metric(name="total", value=float(len(noticias)))],
+            read=False
         )
         notifications_store[notification_id] = notification
 
