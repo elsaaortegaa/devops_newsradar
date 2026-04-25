@@ -1,27 +1,47 @@
 services:
+  frontend:
+    build: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
   backend:
     build: ./backend
     ports:
       - "8000:8000"
-    volumes:
-      - ./frontend:/frontend # Tu configuración anterior
-      - sqlite_data:/app/data # Volumen compartido para la DB
     environment:
       - DB_PATH=/app/data/newsradar.db
+      - PYTHONUNBUFFERED=1
+      - ES_HOST=http://elasticsearch:9200
+    volumes:
+      - sqlite_data:/app/data # Volumen compartido para la DB
+      - ./backend/app:/backend/app # Hot-reload para desarrollo
     depends_on:
-      - elasticsearch
+      elasticsearch:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
 
   worker:
     build: ./backend
-    command: python -u worker.py # -u desactiva el buffering para ver logs en tiempo real
+    command: ["python", "-u", "app/worker.py"] 
     volumes:
       - sqlite_data:/app/data # Volumen compartido para la DB
     environment:
       - DB_PATH=/app/data/newsradar.db
       - ES_HOST=http://elasticsearch:9200
+      - PYTHONUNBUFFERED=1
     depends_on:
-      - backend
-      - elasticsearch
+      backend:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
 
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.12.0
@@ -31,6 +51,13 @@ services:
       - discovery.type=single-node
       - xpack.security.enabled=false # Desactivamos HTTPS/Auth para entorno de desarrollo local
       - ES_JAVA_OPTS=-Xms512m -Xmx512m # Limitamos RAM para que no sature tu máquina
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s http://localhost:9200/_cluster/health | grep -vq '\"status\":\"red\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data # Persistencia de datos para Elasticsearch
 
   kibana:
     image: docker.elastic.co/kibana/kibana:8.12.0
@@ -43,3 +70,4 @@ services:
 
 volumes:
   sqlite_data:
+  elasticsearch_data:

@@ -216,7 +216,65 @@ def procesar_rss_y_clasificar(
                     encontradas.append(noticia)
 
         except Exception as exc:
-            print(f"[rss_engine] Error procesando fuente {url}: {exc}")
+            print(f"[rss_engine] Error procesando fuente {url}: {exc}", flush=True)
             continue
 
     return encontradas, terminos_ia
+
+
+def procesar_todas_las_fuentes_general(fuentes: Optional[List[str]] = None) -> List[dict]:
+    """
+    Procesa todos los canales RSS configurados de forma global
+    Asigna categorías automáticamente basándose en la URL o descriptores comunes.
+    """
+    if fuentes is None:
+        fuentes = FUENTES_DEFAULT
+
+    encontradas: List[dict] = []
+    
+    # Mapeo simple para categorización automática
+    keywords_cat = {
+        "ECONOMIA": ["economia", "finanzas", "bolsa", "vivienda", "pib"],
+        "DEPORTES": ["marca", "deporte", "futbol", "liga", "baloncesto"],
+        "TECNOLOGIA": ["tecnologia", "ciencia", "ia", "software", "digital"],
+        "POLITICA": ["espana", "nacional", "gobierno", "politica", "congreso"],
+        "CULTURA": ["cultura", "cine", "musica", "arte"],
+        "SALUD": ["salud", "sanidad", "bienestar"]
+    }
+
+    for url in fuentes:
+        try:
+            feed = feedparser.parse(url, agent=random.choice(USER_AGENTS))
+            
+            # Determinar categoría base por URL
+            url_lower = url.lower()
+            categoria_auto = "SOCIEDAD"
+            for cat, words in keywords_cat.items():
+                if any(w in url_lower for w in words):
+                    categoria_auto = cat
+                    break
+
+            for entrada in feed.entries:
+                titulo = limpiar_texto(str(getattr(entrada, "title", "Sin título")))
+                link = str(getattr(entrada, "link", "#"))
+                
+                # Intentar refinar categoría por título
+                final_cat = categoria_auto
+                for cat, words in keywords_cat.items():
+                    if any(w in titulo.lower() for w in words):
+                        final_cat = cat
+                        break
+
+                noticia = {
+                    "titulo": titulo,
+                    "link": link,
+                    "categoria": final_cat,
+                    "resumen": titulo[:100] + "..."
+                }
+                encontradas.append(noticia)
+
+        except Exception as exc:
+            print(f"[rss_engine] Error en lectura global de {url}: {exc}", flush=True)
+            continue
+            
+    return encontradas

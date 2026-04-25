@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
@@ -8,7 +9,13 @@ from uuid import uuid4
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, EmailStr, Field, HttpUrl
+
+try:
+    from app.rss_engine import FUENTES_DEFAULT, procesar_todas_las_fuentes_general, procesar_rss_y_clasificar
+except ImportError:
+    from rss_engine import FUENTES_DEFAULT, procesar_todas_las_fuentes_general, procesar_rss_y_clasificar
 
 app = FastAPI(
     title="NewsRadar API",
@@ -212,7 +219,7 @@ class Stats(StatsBase):
 
 
 class LoginRequest(BaseModel):
-    email: EmailStr
+    username: str
     password: str
 
 
@@ -222,7 +229,7 @@ class TokenResponse(BaseModel):
 
 
 class ResetPasswordRequest(BaseModel):
-    email: EmailStr
+    username: str
     new_password: str = Field(..., min_length=6, max_length=128)
 
 
@@ -376,32 +383,100 @@ def create_seed_data() -> None:
 
     # Categorías IPTC de primer nivel
     iptc_categories = [
-        "Arts, Culture, Entertainment and Media",
-        "Crime, Law and Justice",
-        "Disaster, Accident and Emergency Incident",
-        "Economy, Business and Finance",
-        "Education",
-        "Environment",
-        "Health",
-        "Human Interest",
-        "Labour",
-        "Lifestyle and Leisure",
-        "Politics",
-        "Religion",
-        "Science and Technology",
-        "Society",
-        "Sport",
-        "Unrest, Conflicts and War",
-        "Weather",
+        "TECNOLOGIA",
+        "POLITICA",
+        "ECONOMIA",
+        "DEPORTES",
+        "SALUD",
+        "CULTURA",
+        "CIENCIA",
+        "SOCIEDAD",
+        "INTERNACIONAL"
     ]
     for cat_name in iptc_categories:
         cat_id = next_id("categories")
         categories_store[cat_id] = Category(id=cat_id, name=cat_name, source="IPTC")
 
+    # Fuentes de información por defecto sincronizadas con rss_engine
+    default_cat_id = list(categories_store.keys())[0] if categories_store else 1
+
+    for url_str in FUENTES_DEFAULT:
+        source_id = next_id("information_sources")
+        # Extraer un nombre legible del dominio de la URL
+        name = url_str.split("//")[-1].split("/")[0].replace("www.", "").split(".")[0].upper()
+        information_sources_store[source_id] = InformationSource(id=source_id, name=name, url=url_str)
+        
+        # Crear también el canal RSS vinculado para que el procesamiento de alertas las encuentre
+        channel_id = next_id("rss_channels")
+        rss_channels_store[channel_id] = RSSChannel(
+            id=channel_id,
+            url=url_str,
+            category_id=default_cat_id,
+            information_source_id=source_id
+        )
+
+    # Estadísticas iniciales para el Dashboard y Nube de Palabras
+    if not stats_store:
+        stats_id = next_id("stats")
+        # Inicializamos métricas de categorías e historial diario (DAY_0=Lunes ... DAY_6=Domingo)
+        initial_metrics = [Metric(name=cat, value=0.0) for cat in iptc_categories]
+        initial_metrics += [Metric(name=f"DAY_{i}", value=0.0) for i in range(7)]
+        stats_store[stats_id] = Stats(
+            id=stats_id,
+            metrics=initial_metrics
+        )
+
+
+async def periodic_news_update():
+    """
+    Bucle infinito que procesa todas las fuentes RSS configuradas periódicamente
+    para mantener las estadísticas globales (Dashboard) actualizadas
+    """
+    while True:
+        try:
+            print(f"[{datetime.now().strftime('%H:%M:%S')}] Backend: Iniciando lectura global de RSS...", flush=True)
+            urls_actuales = [str(src.url) for src in information_sources_store.values()]
+            noticias = procesar_todas_las_fuentes_general(urls_actuales)
+            print(f"Backend: Procesadas {len(noticias)} noticias globales.", flush=True)
+            
+            stats_id = 1
+            current_stats = stats_store.get(stats_id)
+            if current_stats:
+                # Diccionario temporal para el conteo de categorías actuales
+                cat_counts = {m.name: 0.0 for m in current_stats.metrics if not m.name.startswith("DAY_")}
+                
+                for noticia in noticias:
+                    cat_name = noticia.get("categoria", "SOCIEDAD").upper()
+                    if cat_name in cat_counts:
+                        cat_counts[cat_name] += 1.0
+                
+                # Día de la semana actual (0=Lunes, 6=Domingo)
+                today_key = f"DAY_{datetime.now().weekday()}"
+
+                # Actualizamos las métricas reales preservando el historial de otros días
+                for m in current_stats.metrics:
+                    if m.name.startswith("DAY_"):
+                        if m.name == today_key:
+                            m.value = float(len(noticias))
+                    else:
+                        # Actualizamos el conteo de la categoría
+                        m.value = cat_counts.get(m.name, 0.0)
+
+                stats_store[stats_id] = current_stats
+
+            # Procesar automáticamente todas las alertas de usuario con la nueva información
+            for alert_id in list(alerts_store.keys()):
+                _run_rss_processing(alert_id)
+        except Exception as e:
+            print(f"[Background Task Error]: {e}", flush=True)
+        
+        await asyncio.sleep(60)  # Actualizar cada minuto para mayor dinamismo
+
 
 @app.on_event("startup")
 def on_startup() -> None:
     create_seed_data()
+    asyncio.create_task(periodic_news_update())
 
 
 # ---------------------------------------------------------------------------
@@ -413,13 +488,18 @@ def health() -> dict:
     return {"status": "ok", "timestamp": datetime.now(timezone.utc).isoformat()}
 
 
+@app.get("/", include_in_schema=False)
+def root():
+    return RedirectResponse(url="/docs")
+
+
 # ---------------------------------------------------------------------------
 # Autenticación
 # ---------------------------------------------------------------------------
 
 @app.post(f"{API_PREFIX}/auth/login", response_model=TokenResponse, tags=["auth"])
 def login(payload: LoginRequest) -> TokenResponse:
-    user = next((u for u in users_store.values() if u.email == payload.email), None)
+    user = next((u for u in users_store.values() if u.first_name == payload.username), None)
     if user is None or user.password != hash_password(payload.password):
         raise HTTPException(status_code=401, detail="Credenciales inválidas")
 
@@ -451,7 +531,7 @@ def register(payload: UserCreate) -> User:
 )
 def reset_password(payload: ResetPasswordRequest) -> dict:
     """Permite cambiar la contraseña de un usuario dado su email."""
-    user = next((u for u in users_store.values() if u.email == payload.email), None)
+    user = next((u for u in users_store.values() if u.first_name == payload.username), None)
     if not user:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
 
@@ -676,11 +756,6 @@ def _run_rss_processing(alert_id: int) -> None:
     Tarea en segundo plano: procesa los canales RSS asociados a la alerta,
     genera sinónimos con IA y crea una Notificación con los resultados.
     """
-    try:
-        from app.rss_engine import procesar_rss_y_clasificar
-    except ImportError:
-        from rss_engine import procesar_rss_y_clasificar
-
     alert = alerts_store.get(alert_id)
     if not alert:
         return
@@ -694,26 +769,23 @@ def _run_rss_processing(alert_id: int) -> None:
 
     noticias, terminos = procesar_rss_y_clasificar(keyword, categoria, fuentes=rss_urls or None)
 
-    # Creamos la notificación con las métricas del procesamiento
-    notification_id = next_id("notifications")
-    metrics = [
-        Metric(name="noticias_encontradas", value=float(len(noticias))),
-        Metric(name="terminos_buscados", value=float(len(terminos))),
-    ]
-    notification = Notification(
-        id=notification_id,
-        alert_id=alert_id,
-        timestamp=datetime.now(timezone.utc),
-        metrics=metrics,
-    )
-    notifications_store[notification_id] = notification
+    # Solo creamos la notificación si realmente hemos encontrado noticias (Objetivo 3)
+    if len(noticias) > 0:
+        notification_id = next_id("notifications")
+        notification = Notification(
+            id=notification_id,
+            alert_id=alert_id,
+            timestamp=datetime.now(timezone.utc),
+            metrics=[Metric(name="total", value=float(len(noticias)))],
+        )
+        notifications_store[notification_id] = notification
 
-    # Simulación de envío de notificación por email (Objetivo 3)
-    print(f"--- NOTIFICACIÓN NEWSRADAR ---")
-    print(f"Alerta: {alert.name}")
-    print(f"Noticias detectadas: {len(noticias)}")
-    print(f"Términos utilizados: {terminos}")
-    print(f"-----------------------------")
+        # Simulación de envío de notificación por email (Objetivo 3)
+        print(f"--- NOTIFICACIÓN NEWSRADAR ---", flush=True)
+        print(f"Alerta: {alert.name}", flush=True)
+        print(f"Noticias detectadas: {len(noticias)}", flush=True)
+        print(f"Términos utilizados: {terminos}", flush=True)
+        print(f"-----------------------------", flush=True)
 
 
 @app.post(
@@ -905,6 +977,17 @@ def create_information_source(
     source_id = next_id("information_sources")
     source = InformationSource(id=source_id, **payload.model_dump())
     information_sources_store[source_id] = source
+
+    # Vincular automáticamente a un canal RSS para que el motor lo procese
+    channel_id = next_id("rss_channels")
+    default_cat_id = list(categories_store.keys())[0] if categories_store else 1
+    rss_channels_store[channel_id] = RSSChannel(
+        id=channel_id,
+        url=source.url,
+        category_id=default_cat_id,
+        information_source_id=source_id
+    )
+    
     return source
 
 

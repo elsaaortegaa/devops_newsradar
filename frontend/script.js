@@ -1,4 +1,20 @@
-const API_URL = window.location.origin;
+// Se añade el prefijo /api/v1 para coincidir con el backend
+const API_URL = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') 
+    ? `http://${window.location.hostname}:8000/api/v1` 
+    : `${window.location.origin}/api/v1`;
+
+// Configuración de estilos de categorías fuera de la lógica de negocio
+const CATEGORY_COLORS = {
+    'TECNOLOGIA': 'text-blue-500',
+    'POLITICA': 'text-red-500',
+    'ECONOMIA': 'text-emerald-500',
+    'DEPORTES': 'text-orange-500',
+    'SALUD': 'text-rose-500',
+    'CULTURA': 'text-purple-500',
+    'CIENCIA': 'text-indigo-500',
+    'SOCIEDAD': 'text-pink-500',
+    'INTERNACIONAL': 'text-cyan-600'
+};
 
 document.addEventListener("DOMContentLoaded", () => {
     const token = localStorage.getItem("token");
@@ -14,7 +30,7 @@ function iniciarApp() {
     
     const nombre = localStorage.getItem("nombre") || localStorage.getItem("user");
     const userNameEl = document.getElementById("header-user-name");
-    if (userNameEl) {
+    if (userNameEl && nombre) {
         userNameEl.innerText = nombre;
     }
 
@@ -24,52 +40,92 @@ function iniciarApp() {
     navegar('dashboard');
 }
 
+// Helper para fetch con timeout (evita que la UI se congele si el backend no responde)
+async function fetchWithTimeout(resource, options = {}, timeout = 5000) {
+    const controller = new AbortController();
+    const id = setTimeout(() => controller.abort(), timeout);
+    const response = await fetch(resource, { ...options, signal: controller.signal });
+    clearTimeout(id);
+    return response;
+}
+
 function logout() {
     localStorage.clear();
     window.location.reload();
 }
 
 async function login() {
-    const user = document.getElementById("login-user").value;
-    const pass = document.getElementById("login-password").value;
+    const user = document.getElementById("login-user").value.trim();
+    const pass = document.getElementById("login-password").value.trim();
 
     if (!user || !pass) {
         mostrarError("Completa todos los campos");
         return;
     }
 
+    const loginBtn = document.querySelector("#auth-login-section button[type='submit']");
+    if (loginBtn) {
+        loginBtn.disabled = true;
+        loginBtn.innerText = "...";
+    }
+
     try {
-        const res = await fetch(`${API_URL}/auth/login`, {
+        const res = await fetchWithTimeout(`${API_URL}/auth/login`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ user: user, password: pass })
+            body: JSON.stringify({ username: user, password: pass })
         });
         const data = await res.json();
 
-        if (res.ok && !data.error) {
-            localStorage.setItem("token", data.access_token || "dummy-token");
-            localStorage.setItem("user", user);
-            localStorage.setItem("nombre", data.nombre || user);
-            localStorage.setItem("role", data.role || "gestor");
-            iniciarApp();
+        if (res.ok) {
+            localStorage.setItem("token", data.access_token);
+
+            // Como el backend no devuelve el ID en el login, lo buscamos en la lista de usuarios
+            try {
+                const usersRes = await fetch(`${API_URL}/users`, {
+                    headers: { "Authorization": `Bearer ${data.access_token}` }
+                });
+                const users = await usersRes.json();
+                const currentUser = users.find(u => u.first_name === user);
+                
+                if (currentUser) {
+                    localStorage.setItem("user_id", currentUser.id);
+                    localStorage.setItem("nombre", currentUser.last_name); // Nombre real
+                    localStorage.setItem("user", currentUser.first_name); 
+                    iniciarApp();
+                }
+            } catch (e) {
+                mostrarError("Error al recuperar datos de sesión");
+            }
         } else {
             mostrarError(data.error || "Credenciales incorrectas");
         }
-    } catch (e) { 
-        mostrarError("Servidor no disponible"); 
+    } catch (e) {
+        if (e.name === 'AbortError') {
+            mostrarError("El servidor está tardando demasiado en responder.");
+        } else {
+            console.error("Fallo de conexión en login:", e);
+            mostrarError("No se pudo conectar con el backend. Verifica que Docker esté corriendo.");
+        }
+    }
+    finally {
+        if (loginBtn) {
+            loginBtn.disabled = false;
+            loginBtn.innerText = "Entrar"; // Restaura el texto original
+        }
     }
 }
 
 async function register() {
-    const user = document.getElementById("register-user").value;
-    const pass = document.getElementById("register-password").value;
-    const email = document.getElementById("register-email").value;
-    const nombre = document.getElementById("register-nombre").value;
-    const apellidos = document.getElementById("register-apellidos").value;
-    const org = document.getElementById("register-org").value;
+    const user = document.getElementById("register-user").value.trim();
+    const pass = document.getElementById("register-password").value.trim();
+    const email = document.getElementById("register-email").value.trim();
+    const nombre = document.getElementById("register-nombre").value.trim();
+    const apellidos = document.getElementById("register-apellidos").value.trim();
+    const org = document.getElementById("register-org").value.trim();
 
-    if (!user || !pass || !email) {
-        mostrarError("Completa los campos obligatorios (usuario, email, contraseña)");
+    if (!user || !pass || !email || !nombre) {
+        mostrarError("Completa los campos obligatorios (ID usuario, nombre, email, contraseña)");
         return;
     }
 
@@ -77,21 +133,19 @@ async function register() {
         const res = await fetch(`${API_URL}/auth/register`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ 
-                user: user, 
-                password: pass, 
+            body: JSON.stringify({
                 email: email,
-                rol: "gestor",
-                nombre: nombre,
-                apellidos: apellidos,
-                organizacion: org
+                password: pass,
+                first_name: user,
+                last_name: `${nombre} ${apellidos}`,
+                organization: org,
+                role_ids: [2]
             })
         });
         
         if (res.ok) {
             alert("Registro completado. Ya puedes iniciar sesión.");
             toggleAuth(false);
-            document.getElementById("register-user").value = "";
             document.getElementById("register-password").value = "";
             document.getElementById("register-email").value = "";
             document.getElementById("register-nombre").value = "";
@@ -109,8 +163,8 @@ async function register() {
 }
 
 async function confirmarReset() {
-    const user = document.getElementById("reset-user").value;
-    const pass = document.getElementById("reset-new-password").value;
+    const user = document.getElementById("reset-user").value.trim();
+    const pass = document.getElementById("reset-new-password").value.trim();
 
     if (!user || !pass) {
         alert("Completa todos los campos");
@@ -121,7 +175,7 @@ async function confirmarReset() {
         const res = await fetch(`${API_URL}/auth/reset-password`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ user: user, password: pass })
+            body: JSON.stringify({ username: user, new_password: pass })
         });
         
         if (res.ok) {
@@ -144,87 +198,88 @@ function mostrarReset() {
 
 async function actualizarStats() {
     try {
-        const res = await fetch(`${API_URL}/stats`);
-        const data = await res.json();
+        const userId = localStorage.getItem("user_id");
+        const res = await fetch(`${API_URL}/stats`, { headers: getAuthHeaders() });
+        const statsList = await res.json();
+        const metrics = (statsList && statsList.length > 0) ? statsList[0].metrics : [];
+        
         const fuentesEl = document.getElementById("stat-fuentes");
         const noticiasEl = document.getElementById("stat-noticias");
         const alertasEl = document.getElementById("stat-alertas");
+        const catStatEl = document.getElementById("stat-categorias");
         
-        if (fuentesEl) fuentesEl.innerText = data.fuentes || 0;
-        if (noticiasEl) noticiasEl.innerText = data.noticias || 0;
-        if (alertasEl) alertasEl.innerText = data.alertas || 0;
+        // Filtramos solo las métricas que no son de historial para el conteo general y el donut
+        const categoryMetrics = metrics.filter(m => !m.name.startsWith("DAY_"));
+        const totalNoticiasEncontradas = categoryMetrics.reduce((acc, m) => acc + (parseFloat(m.value) || 0), 0);
         
-        actualizarCuadradosResumen();
+        if (noticiasEl) noticiasEl.innerText = totalNoticiasEncontradas;
+
+        // Obtener conteo de fuentes
+        const resFuentes = await fetch(`${API_URL}/information-sources`, { headers: getAuthHeaders() });
+        const fuentesData = await resFuentes.json();
+        if (fuentesEl) fuentesEl.innerText = (fuentesData || []).length;
+
+        // Obtener conteo de alertas del usuario
+        const resAlertas = await fetch(`${API_URL}/users/${userId}/alerts`, { headers: getAuthHeaders() });
+        const alertasData = await resAlertas.json();
+        if (alertasEl) alertasEl.innerText = (alertasData || []).length;
+
+        // Obtener conteo de categorías
+        const resCats = await fetch(`${API_URL}/categories`, { headers: getAuthHeaders() });
+        const catsData = await resCats.json();
+        if (catStatEl) catStatEl.innerText = (catsData || []).length;
+        
+        actualizarCuadradosResumen(categoryMetrics);
 
         const dashboardView = document.getElementById('view-dashboard');
         if (dashboardView && !dashboardView.classList.contains('hidden')) {
-            initCharts();
+            initCharts(metrics);
         }
     } catch (e) { 
         console.error("Error en estadísticas", e); 
     }
 }
 
-async function actualizarCuadradosResumen() {
-    try {
-        const res = await fetch(`${API_URL}/charts/categories-distribution`);
-        const distribution = await res.json();
+function actualizarCuadradosResumen(metrics) {
+    const totalValue = metrics.reduce((acc, curr) => acc + curr.value, 0) || 1;
+    const resumenDiv = document.getElementById("resumen-categorias");
+    if (!resumenDiv) return;
+
+    resumenDiv.innerHTML = '';
+
+    metrics.forEach(item => {
+        const cat = item.name.replace("_", " ").toUpperCase();
+        const porcentaje = Math.round((item.value / totalValue) * 100);
+
+        const temp = document.getElementById("tpl-categoria-card").content.cloneNode(true);
         
-        const total = distribution.reduce((acc, curr) => acc + curr.count, 0) || 1;
+        temp.querySelector(".cat-name").innerText = cat;
+        temp.querySelector(".cat-percentage").innerText = `${porcentaje}%`;
+        const impactEl = temp.querySelector(".cat-impact");
+        impactEl.classList.add(CATEGORY_COLORS[cat] || 'text-slate-500');
 
-        const resumenDiv = document.getElementById("resumen-categorias");
-        if (!resumenDiv) return;
-
-        resumenDiv.innerHTML = '';
-
-        distribution.forEach(item => {
-            const cat = item.categoria;
-            const porcentaje = Math.round((item.count / total) * 100);
-
-            const temp = document.getElementById("tpl-categoria-card").content.cloneNode(true);
-            
-            temp.querySelector(".cat-name").innerText = cat;
-            temp.querySelector(".cat-percentage").innerText = `${porcentaje}%`;
-            
-            const impactEl = temp.querySelector(".cat-impact");
-            const colorMap = {
-                'TECNOLOGIA': 'text-blue-500',
-                'POLITICA': 'text-red-500',
-                'ECONOMIA': 'text-emerald-500',
-                'DEPORTES': 'text-orange-500',
-                'SALUD': 'text-rose-500',
-                'CULTURA': 'text-purple-500',
-                'CIENCIA': 'text-indigo-500',
-                'SOCIEDAD': 'text-pink-500',
-                'INTERNACIONAL': 'text-cyan-600'
-            };
-            impactEl.classList.add(colorMap[cat] || 'text-slate-500');
-
-            resumenDiv.appendChild(temp);
-        });
-    } catch(e) { 
-        console.error("Error en resumen", e); 
-    }
+        resumenDiv.appendChild(temp);
+    });
 }
 
 async function cargarAlertas() {
-    const user = localStorage.getItem("user");
+    const userId = localStorage.getItem("user_id");
     const container = document.getElementById("lista-alertas-container");
     if (!container) return;
 
     try {
-        const res = await fetch(`${API_URL}/alertas?user=${user}`);
+        const res = await fetch(`${API_URL}/users/${userId}/alerts`, { headers: getAuthHeaders() });
         const data = await res.json();
         container.innerHTML = "";
         
-        if (data.alertas && data.alertas.length > 0) {
-            data.alertas.forEach(alerta => {
+        if (data && data.length > 0) {
+            data.forEach(alerta => {
                 const temp = document.getElementById("tpl-alerta").content.cloneNode(true);
-                const nombre = alerta.nombre || alerta[1];
-                const keyword = alerta.keyword || alerta[2];
-                const categoria = alerta.categoria || alerta[3];
-                const frecuencia = alerta.frecuencia || alerta[4] || "DIARIA";
-                const id = alerta.id || alerta[0];
+                const nombre = alerta.name;
+                const keyword = alerta.descriptors.join(", ");
+                const categoria = alerta.categories.map(c => c.label).join(", ");
+                const frecuencia = alerta.cron_expression;
+                const id = alerta.id;
                 
                 const nombreEl = temp.querySelector(".nombre-txt");
                 const descEl = temp.querySelector(".desc-txt");
@@ -234,9 +289,9 @@ async function cargarAlertas() {
                 const frecEl = temp.querySelector(".frec-txt");
 
                 if (nombreEl) nombreEl.innerText = nombre;
-                if (descEl) descEl.innerText = `Búsqueda: ${keyword}`;
+                if (descEl) descEl.innerText = keyword;
                 if (catEl) catEl.innerText = categoria;
-                if (frecEl) frecEl.innerText = frecuencia; // Mostrar frecuencia
+                if (frecEl) frecEl.innerText = frecuencia;
                 if (deleteBtn) deleteBtn.onclick = () => eliminarAlerta(id);
                 
                 container.appendChild(temp);
@@ -252,9 +307,9 @@ async function cargarAlertas() {
 }
 
 async function guardarAlerta() {
-    const user = localStorage.getItem("user");
+    const userId = localStorage.getItem("user_id");
     const nombre = document.getElementById("alert-name").value;
-    const keyword = document.getElementById("alert-keyword").value;
+    const keyword = document.getElementById("alert-keyword").value.trim();
     const categoria = document.getElementById("alert-category").value;
     const frecuencia = document.getElementById("alert-frequency").value;
 
@@ -263,22 +318,29 @@ async function guardarAlerta() {
         return;
     }
 
+    const cron = frecuencia === 'DIARIA' ? '0 0 * * *' : '0 0 * * 0';
     const payload = {
-        nombre: nombre,
-        keyword: keyword,
-        categoria: categoria, 
-        frecuencia: frecuencia,
-        user: user
+        name: nombre,
+        descriptors: [keyword],
+        categories: [{ code: categoria, label: categoria }],
+        cron_expression: cron
     };
 
     try {
-        const res = await fetch(`${API_URL}/alertas`, {
+        const res = await fetch(`${API_URL}/users/${userId}/alerts`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", ...getAuthHeaders() },
             body: JSON.stringify(payload)
         });
 
         if (res.ok) {
+            const newAlert = await res.json();
+            // Trigger inmediato del procesamiento en el backend para leer noticias
+            await fetch(`${API_URL}/users/${userId}/alerts/${newAlert.id}/process`, {
+                method: "POST",
+                headers: getAuthHeaders()
+            });
+
             toggleModal('modal-alerta');
             cargarAlertas();
             actualizarStats();
@@ -295,9 +357,13 @@ async function guardarAlerta() {
 }
 
 async function eliminarAlerta(id) {
+    const userId = localStorage.getItem("user_id");
     if (!confirm("¿Eliminar esta alerta?")) return;
     try {
-        await fetch(`${API_URL}/alertas/${id}`, { method: 'DELETE' });
+        await fetch(`${API_URL}/users/${userId}/alerts/${id}`, { 
+            method: 'DELETE',
+            headers: getAuthHeaders()
+        });
         cargarAlertas();
         actualizarStats();
     } catch (e) { 
@@ -307,9 +373,9 @@ async function eliminarAlerta(id) {
 }
 
 async function cargarDatosPerfil() {
-    const user = localStorage.getItem("user");
+    const userId = localStorage.getItem("user_id");
     try {
-        const res = await fetch(`${API_URL}/auth/profile/${user}`);
+        const res = await fetch(`${API_URL}/users/${userId}`, { headers: getAuthHeaders() });
         if (!res.ok) return;
         const data = await res.json();
         
@@ -319,50 +385,56 @@ async function cargarDatosPerfil() {
         const orgInput = document.getElementById("perfil-org-input");
         const emailInput = document.getElementById("perfil-email-input");
         const rolDisplay = document.getElementById("perfil-rol-display");
-        
-        if (profileUserEl) profileUserEl.innerText = data.nombre || data.user;
-        if (nombreInput) nombreInput.value = data.nombre || "";
-        if (apellidosInput) apellidosInput.value = data.apellidos || "";
-        if (orgInput) orgInput.value = data.organizacion || "";
+
+        if (profileUserEl) profileUserEl.innerText = data.first_name;
+        if (nombreInput && data.last_name) {
+            const parts = data.last_name.split(" ");
+            nombreInput.value = parts[0] || "";
+            if (apellidosInput) {
+                apellidosInput.value = parts.slice(1).join(" ") || "";
+            }
+        }
+        if (orgInput) orgInput.value = data.organization || "";
         if (emailInput) emailInput.value = data.email || "";
-        if (rolDisplay) rolDisplay.innerText = (data.rol || "gestor").toUpperCase();
+        if (rolDisplay) rolDisplay.innerText = (data.role_ids && data.role_ids.includes(1) ? "ADMIN" : "USER");
     } catch (e) { 
         console.error("Error cargando perfil", e); 
     }
 }
 
 async function actualizarPerfil() {
+    const userId = localStorage.getItem("user_id");
+    const nombre = document.getElementById("perfil-nombre-input")?.value || "";
+    const apellidos = document.getElementById("perfil-apellidos-input")?.value || "";
+
     const payload = {
-        user: localStorage.getItem("user"),
-        nuevo_user: document.getElementById("perfil-user-input")?.value || localStorage.getItem("user"),
-        nombre: document.getElementById("perfil-nombre-input")?.value || "",
-        apellidos: document.getElementById("perfil-apellidos-input")?.value || "",
-        organizacion: document.getElementById("perfil-org-input")?.value || "",
+        first_name: localStorage.getItem("user"),
+        last_name: `${nombre} ${apellidos}`.trim() || "Usuario",
+        organization: document.getElementById("perfil-org-input")?.value || "",
         email: document.getElementById("perfil-email-input")?.value || ""
     };
 
     try {
-        const res = await fetch(`${API_URL}/auth/profile`, {
+        const res = await fetch(`${API_URL}/users/${userId}`, {
             method: "PUT",
-            headers: { "Content-Type": "application/json" },
+            headers: { 
+                "Content-Type": "application/json",
+                ...getAuthHeaders()
+            },
             body: JSON.stringify(payload)
         });
         if (res.ok) {
-            const data = await res.json();
-            localStorage.setItem("nombre", payload.nombre || payload.user);
-            localStorage.setItem("user", data.nuevo_user || payload.user);
-            
-            const headerName = document.getElementById("header-user-name");
-            if (headerName) headerName.innerText = payload.nombre || payload.user;
-            
-            const profileTitle = document.getElementById("profile-user");
-            if (profileTitle) profileTitle.innerText = payload.nombre || payload.user;
+            localStorage.setItem("nombre", payload.last_name);
+            const userNameEl = document.getElementById("header-user-name");
+            if (userNameEl) userNameEl.innerText = payload.last_name;
+            const profileUserEl = document.getElementById("profile-user");
+            if (profileUserEl) profileUserEl.innerText = payload.first_name;
 
-            alert("Cambios guardados con éxito");
             const notif = document.getElementById("perfil-notificacion");
             if (notif) {
                 notif.innerText = "Perfil actualizado correctamente";
                 notif.classList.remove("hidden");
+                notif.classList.add("text-emerald-500");
                 setTimeout(() => notif.classList.add("hidden"), 3000);
             }
         } else {
@@ -373,11 +445,8 @@ async function actualizarPerfil() {
     }
 }
 
-function verificarEmail() {
-    alert("Se enviará un código de verificación a tu email");
-}
-
 async function cambiarPassword() {
+    const userId = localStorage.getItem("user_id");
     const oldPass = document.getElementById("perfil-old-password").value;
     const newPass = document.getElementById("perfil-new-password").value;
 
@@ -392,13 +461,11 @@ async function cambiarPassword() {
     }
 
     try {
-        const res = await fetch(`${API_URL}/auth/change-password`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
+        const res = await fetch(`${API_URL}/users/${userId}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json", ...getAuthHeaders() },
             body: JSON.stringify({
-                user: localStorage.getItem("user"),
-                password_actual: oldPass,
-                nueva_password: newPass
+                password: newPass // Send only the new password, backend will hash it
             })
         });
         
@@ -422,15 +489,14 @@ function confirmarResetDesdePerfil() {
 async function eliminarCuenta() {
     if (!confirm("¿SEGURO? Se borrarán todos tus datos permanentemente.")) return;
     
-    const user = localStorage.getItem("user");
+    const userId = localStorage.getItem("user_id");
     const pass = prompt("Confirma tu contraseña para eliminar la cuenta:");
     if (!pass) return;
 
     try {
-        const res = await fetch(`${API_URL}/auth/delete-account`, {
+        const res = await fetch(`${API_URL}/users/${userId}`, { // Correct endpoint for deleting user
             method: "DELETE",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ user: user, password: pass })
+            headers: getAuthHeaders() // Token is enough for authentication
         });
         if (res.ok) {
             alert("Cuenta eliminada correctamente");
@@ -463,10 +529,72 @@ function navegar(viewId) {
     const btn = document.getElementById(`btn-${viewId}`);
     if (btn) btn.classList.add('nav-active');
 
-    if (viewId === 'dashboard') initCharts();
+    if (viewId === 'dashboard') actualizarStats();
     if (viewId === 'alertas') cargarAlertas();
     if (viewId === 'fuentes') cargarFuentes();
     if (viewId === 'notificaciones') cargarNotificaciones();
+    if (viewId === 'resumen') cargarNubePalabras();
+}
+
+function getAuthHeaders() {
+    const token = localStorage.getItem("token");
+    return token ? { "Authorization": `Bearer ${token}` } : {};
+}
+
+// Visualización de temas mediante nubes de palabras por categoría
+async function cargarNubePalabras() {
+    const container = document.getElementById("word-cloud-container");
+    const categoria = document.getElementById("resumen-selector-categoria")?.value || "GENERAL";
+    if (!container) return;
+
+    try {
+        const res = await fetch(`${API_URL}/stats`, { headers: getAuthHeaders() });
+        const data = await res.json();
+        
+        d3.select("#word-cloud-container").selectAll("*").remove();
+        
+        if (!data || data.length === 0) {
+            const empty = document.getElementById("tpl-empty-state").content.cloneNode(true);
+            empty.querySelector(".empty-txt").innerText = "No hay datos suficientes para generar la nube";
+            container.appendChild(empty);
+            return;
+        }
+
+        const width = container.offsetWidth;
+        const height = 400;
+        const svg = d3.select("#word-cloud-container").append("svg")
+            .attr("width", width)
+            .attr("height", height)
+            .append("g")
+            .attr("transform", `translate(${width/2},${height/2})`);
+
+        const metricsRaw = (data && data[0]?.metrics) || [];
+        const metrics = metricsRaw.filter(m => !m.name.startsWith("DAY_"));
+
+        const fontScale = d3.scaleLinear()
+            .domain([d3.min(metrics, d => d.value) || 0, d3.max(metrics, d => d.value) || 1])
+            .range([12, 60]);
+
+        svg.selectAll("text")
+            .data(metrics)
+            .enter().append("text")
+            .style("font-size", d => `${fontScale(d.value)}px`)
+            .style("font-weight", "900")
+            .style("fill", () => d3.schemeCategory10[Math.floor(Math.random() * 10)])
+            .attr("text-anchor", "middle")
+            .attr("transform", () => {
+                const x = (Math.random() - 0.5) * width * 0.7;
+                const y = (Math.random() - 0.5) * height * 0.7;
+                return `translate(${x},${y})`;
+            })
+            .text(d => d.name.toUpperCase())
+            .attr("class", "cursor-pointer hover:opacity-70 transition-opacity")
+            .append("title")
+            .text(d => `Frecuencia: ${d.value}`);
+            
+    } catch (e) {
+        console.error("Error cargando nube de palabras", e);
+    }
 }
 
 async function cargarFuentes() {
@@ -476,12 +604,12 @@ async function cargarFuentes() {
         return;
     }
     try {
-        const res = await fetch(`${API_URL}/fuentes`);
+        const res = await fetch(`${API_URL}/information-sources`, { headers: getAuthHeaders() });
         if (!res.ok) throw new Error("Error en la respuesta del servidor");
         
         const data = await res.json();
         tbody.innerHTML = "";
-        const lista = data.fuentes || [];
+        const lista = data || [];
 
         if (lista.length === 0) {
             const temp = document.getElementById("tpl-empty-state").content.cloneNode(true);
@@ -493,8 +621,8 @@ async function cargarFuentes() {
         lista.forEach(fuente => {
             const temp = document.getElementById("tpl-fuente-row")?.content.cloneNode(true);
             if (!temp) return;
-            const rssUrl = (typeof fuente === 'object' ? fuente.url : fuente) || "URL no válida";
-            const categoria = (typeof fuente === 'object' ? fuente.categoria : "GENERAL") || "GENERAL";
+            const rssUrl = fuente.url || "URL no válida";
+            const categoria = fuente.name || "GENERAL";
 
             const urlEl = temp.querySelector(".fuente-url");
             const catEl = temp.querySelector(".fuente-cat");
@@ -506,29 +634,11 @@ async function cargarFuentes() {
         });
     } catch(e) {
         console.error("Error en cargarFuentes:", e);
-        tbody.innerHTML = "<tr><td colspan='3' class='p-4 text-center text-red-500'>Error al conectar con la API</td></tr>";
+        tbody.innerHTML = "";
+        const temp = document.getElementById("tpl-table-error").content.cloneNode(true);
+        temp.querySelector(".table-error-msg").innerText = "No se pudo conectar con el servidor de fuentes";
+        tbody.appendChild(temp);
     }
-}
-
-function filtrarTabla() {
-    const keyword = document.getElementById("filter-keyword")?.value.toLowerCase() || "";
-    const category = document.getElementById("filter-category")?.value || "";
-    const rows = document.querySelectorAll("#tabla-rss-body tr");
-    
-    const normalizar = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-
-    rows.forEach(row => {
-        const rssCell = row.cells[1];
-        const catCell = row.cells[2];
-        const rssText = rssCell ? normalizar(rssCell.innerText) : "";
-        const catText = catCell ? normalizar(catCell.innerText) : "";
-        
-        let show = true;
-        if (keyword && !rssText.includes(normalizar(keyword))) show = false;
-        if (category && !catText.includes(normalizar(category))) show = false;
-        
-        row.style.display = show ? "" : "none";
-    });
 }
 
 function mostrarNuevaFuente() {
@@ -542,10 +652,10 @@ function mostrarNuevaFuente() {
 
 async function agregarFuente(url) {
     try {
-        const res = await fetch(`${API_URL}/fuentes`, {
+        const res = await fetch(`${API_URL}/information-sources`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ url: url })
+            headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+            body: JSON.stringify({ name: url, url: url })
         });
         if (res.ok) {
             alert("Fuente añadida correctamente");
@@ -561,23 +671,47 @@ async function agregarFuente(url) {
 }
 
 async function cargarNotificaciones() {
-    const user = localStorage.getItem("user");
+    const userId = localStorage.getItem("user_id");
     const container = document.getElementById("lista-notificaciones-container");
     if (!container) return;
 
     try {
-        const resp = await fetch(`${API_URL}/notificaciones/${user}`);
-        const data = await resp.json();
+        const alertsResp = await fetch(`${API_URL}/users/${userId}/alerts`, { headers: getAuthHeaders() });
+        const alerts = await alertsResp.json();
 
         container.innerHTML = "";
-        if (data && data.length > 0) {
-            data.forEach(n => {
+        let allNotifications = [];
+
+        for (const alert of alerts) {
+            const notifResp = await fetch(`${API_URL}/users/${userId}/alerts/${alert.id}/notifications`, { headers: getAuthHeaders() });
+            const notifications = await notifResp.json();
+            
+            notifications.forEach(n => {
+                allNotifications.push({ ...n, alertName: alert.name });
+            });
+        }
+
+        // Ordenar por fecha: más recientes primero
+        allNotifications.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+
+        if (allNotifications.length > 0) {
+            allNotifications.forEach(n => {
                 const node = document.importNode(document.getElementById("tpl-notificacion").content, true);
-
-                node.querySelector(".notif-asunto").innerText = n.asunto;
-                node.querySelector(".notif-cuerpo").innerText = n.cuerpo;
-                node.querySelector(".notif-fecha").innerText = n.fecha;
-
+                node.querySelector(".notif-asunto").innerText = n.alertName;
+                node.querySelector(".notif-cant").innerText = n.metrics[0]?.value || 0;
+                
+                // Mostrar fecha y hora local
+                const fechaStr = new Date(n.timestamp).toLocaleString('es-ES', {
+                    day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
+                });
+                node.querySelector(".notif-fecha").innerText = fechaStr;
+                
+                // Botón de eliminar notificación
+                const delBtn = node.querySelector(".btn-del-notif");
+                if (delBtn) {
+                    delBtn.onclick = () => eliminarNotificacion(n.alert_id, n.id);
+                }
+                
                 container.appendChild(node);
             });
         } else {
@@ -590,61 +724,61 @@ async function cargarNotificaciones() {
     }
 }
 
-function marcarTodasLeidas() {
-    localStorage.setItem("notificaciones", JSON.stringify([]));
-    cargarNotificaciones();
-    alert("Todas las notificaciones marcadas como leídas");
+async function eliminarNotificacion(alertId, notifId) {
+    const userId = localStorage.getItem("user_id");
+    try {
+        const res = await fetch(`${API_URL}/users/${userId}/alerts/${alertId}/notifications/${notifId}`, {
+            method: 'DELETE',
+            headers: getAuthHeaders()
+        });
+        if (res.ok) {
+            cargarNotificaciones();
+        }
+    } catch (e) {
+        console.error("Error al borrar notificación", e);
+    }
 }
 
-async function initCharts() {
-    const c1 = document.getElementById('chartEvolucion');
-    const c2 = document.getElementById('chartCategorias');
-    if (!c1 || !c2) return;
+async function initCharts(metrics) {
+    const ctx1 = document.getElementById('chartEvolucion')?.getContext('2d');
+    const container2 = document.getElementById('d3-chart-container');
+    if (!ctx1 || !container2) return;
 
     try {
-        const resCat = await fetch(`${API_URL}/charts/categories-distribution`);
-        const distribution = await resCat.json();
+        const categoryMetrics = metrics.filter(m => !m.name.startsWith("DAY_"));
+        const totalValue = categoryMetrics.reduce((acc, curr) => acc + (parseFloat(curr.value) || 0), 0) || 1;
         
-        const totalNoticias = distribution.reduce((acc, curr) => acc + curr.count, 0) || 1;
-        
-        const catLabels = distribution.map(item => {
-            const porcentaje = Math.round((item.count / totalNoticias) * 100);
-            return `${item.categoria} (${porcentaje}%)`;
+        const catLabels = categoryMetrics.map(item => {
+            const porcentaje = Math.round((parseFloat(item.value) / totalValue) * 100);
+            return `${item.name.replace("_", " ").toUpperCase()} (${porcentaje}%)`;
         });
-        const catData = distribution.map(item => item.count);
+        const catData = categoryMetrics.map(item => item.value);
 
         const colores = [
             '#2563eb', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', 
             '#64748b', '#ec4899', '#06b6d4', '#f97316', '#84cc16'
         ];
 
-        const ctx1 = c1.getContext('2d');
-        const ctx2 = c2.getContext('2d');
-
         if (window.chart1) window.chart1.destroy();
-        if (window.chart2) window.chart2.destroy();
 
-        const resNoticias = await fetch(`${API_URL}/noticias`);
-        const dataN = await resNoticias.json();
         const diasContador = [0, 0, 0, 0, 0, 0, 0];
-        const mappingDias = {1:0, 2:1, 3:2, 4:3, 5:4, 6:5, 0:6};
         
-        (dataN.noticias || []).forEach(n => {
-            const fechaStr = n[5];
-            if (fechaStr && fechaStr !== "None" && !isNaN(Date.parse(fechaStr))) {
-                const diaIndex = mappingDias[new Date(fechaStr).getDay()];
-                if (diaIndex !== undefined) diasContador[diaIndex]++;
+        // Mapeamos los datos históricos DAY_0 (Lunes) a DAY_6 (Domingo) al array de la gráfica
+        metrics.forEach(m => {
+            if (m.name.startsWith("DAY_")) {
+                const dayIdx = parseInt(m.name.split("_")[1]);
+                diasContador[dayIdx] = m.value;
             }
         });
 
         window.chart1 = new Chart(ctx1, {
             type: 'line',
-            data: { 
-                labels: ['L','M','X','J','V','S','D'], 
-                datasets: [{ 
+            data: {
+                labels: ['L','M','X','J','V','S','D'],
+                datasets: [{
                     label: 'Noticias',
-                    data: diasContador, 
-                    borderColor: '#2563eb', 
+                    data: diasContador,
+                    borderColor: '#2563eb',
                     backgroundColor: 'rgba(37, 99, 235, 0.1)',
                     fill: true,
                     tension: 0.4 
@@ -653,14 +787,11 @@ async function initCharts() {
             options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true }, x: { grid: { display: false } } } }
         });
 
-        const container = c2.parentElement;
-        container.innerHTML = '<div id="d3-chart-container" style="width:100%; height:250px; display: flex; align-items: center; justify-content: center;"></div>';
+        d3.select("#d3-chart-container").selectAll("*").remove();
 
-        const width = container.offsetWidth;
+        const width = container2.offsetWidth;
         const height = 250;
         const radius = Math.min(width, height) / 2 - 10;
-
-        d3.select("#d3-chart-container").selectAll("*").remove();
 
         const svg = d3.select("#d3-chart-container")
             .append("svg")
@@ -670,7 +801,7 @@ async function initCharts() {
             .attr("transform", `translate(${width * 0.35},${height / 2})`);
 
         const pie = d3.pie()
-            .value(d => d.count)
+            .value(d => parseFloat(d.value) || 0)
             .sort(null);
 
         const arc = d3.arc()
@@ -678,7 +809,7 @@ async function initCharts() {
             .outerRadius(radius);
 
         const arcs = svg.selectAll(".arc")
-            .data(pie(distribution))
+            .data(pie(categoryMetrics))
             .enter()
             .append("path")
             .attr("class", "arc")
@@ -694,7 +825,7 @@ async function initCharts() {
             });
 
         const legend = svg.selectAll(".legend")
-            .data(distribution)
+            .data(categoryMetrics)
             .enter()
             .append("g")
             .attr("transform", (d, i) => `translate(${radius + 20}, ${-radius + 20 + i * 20})`);
@@ -708,14 +839,8 @@ async function initCharts() {
         legend.append("text")
             .attr("x", 18)
             .attr("y", 10)
-            .text(d => {
-                const label = d.categoria.length > 15 ? d.categoria.substring(0, 12) + "..." : d.categoria;
-                return `${label} (${d.count})`;
-            })
-            .style("font-size", "10px")
-            .style("font-weight", "bold")
-            .style("fill", "#64748b");
-
+            .text(d => `${d.name} (${d.value})`)
+            .attr("class", "text-[10px] font-bold fill-slate-500");
     } catch (e) {
         console.error("Error al inicializar gráficos con datos reales:", e);
     }
@@ -738,6 +863,16 @@ function toggleAuth(showRegister) {
 function mostrarError(msg) {
     const err = document.getElementById("auth-error");
     if (err) {
+        // Si el error es un objeto de validación de FastAPI, extraemos los mensajes
+        if (typeof msg === 'object') {
+            if (Array.isArray(msg)) {
+                msg = msg.map(e => e.msg).join(", ");
+            } else if (msg.detail) {
+                msg = Array.isArray(msg.detail) ? msg.detail.map(e => e.msg).join(", ") : msg.detail;
+            } else {
+                msg = JSON.stringify(msg);
+            }
+        }
         err.innerText = msg;
         err.classList.remove("hidden");
         setTimeout(() => err.classList.add("hidden"), 4000);
@@ -753,48 +888,36 @@ function actualizarFecha() {
 
 async function cargarCategoriasDinamicas() {
     try {
-        const res = await fetch(`${API_URL}/categorias`);
+        const res = await fetch(`${API_URL}/categories`, { headers: getAuthHeaders() });
         const data = await res.json();
-        const categorias = data.categorias || [];
+        const categorias = (data || []).map(c => c.name);
 
         const alertCategorySelect = document.getElementById("alert-category");
         const filterCategorySelect = document.getElementById("filter-category");
+        const tplOpt = document.getElementById("tpl-option");
 
         if (alertCategorySelect) {
             alertCategorySelect.innerHTML = '';
             categorias.forEach(cat => {
-                const option = document.createElement("option");
-                option.value = cat;
-                option.innerText = cat;
-                alertCategorySelect.appendChild(option);
+                const opt = tplOpt.content.cloneNode(true).querySelector("option");
+                opt.value = cat;
+                opt.innerText = cat;
+                alertCategorySelect.appendChild(opt);
             });
 
+            // Frecuencias fijas
             const alertFrequencySelect = document.getElementById("alert-frequency");
             if (alertFrequencySelect) {
                 alertFrequencySelect.innerHTML = '';
                 ['DIARIA', 'SEMANAL'].forEach(freq => {
-                    const option = document.createElement("option");
-                    option.value = freq;
-                    option.innerText = freq;
-                    alertFrequencySelect.appendChild(option);
+                    const opt = tplOpt.content.cloneNode(true).querySelector("option");
+                    opt.value = freq;
+                    opt.innerText = freq;
+                    alertFrequencySelect.appendChild(opt);
                 });
             }
         }
 
-        if (filterCategorySelect) {
-            filterCategorySelect.innerHTML = ''; 
-            const defaultOpt = document.createElement("option");
-            defaultOpt.value = "";
-            defaultOpt.innerText = "TODAS LAS CATEGORIAS";
-            filterCategorySelect.appendChild(defaultOpt);
-
-            categorias.forEach(cat => {
-                const option = document.createElement("option");
-                option.value = cat;
-                option.innerText = cat;
-                filterCategorySelect.appendChild(option);
-            });
-        }
     } catch (e) {
         console.error("Error cargando categorías dinámicas", e);
     }
