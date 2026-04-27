@@ -5,15 +5,23 @@ const API_URL = (window.location.hostname === 'localhost' || window.location.hos
 
 // Configuración de estilos de categorías fuera de la lógica de negocio
 const CATEGORY_COLORS = {
-    'TECNOLOGIA': 'text-blue-500',
-    'POLITICA': 'text-red-500',
-    'ECONOMIA': 'text-emerald-500',
-    'DEPORTES': 'text-orange-500',
+    'ARTES, CULTURA, ENTRETENIMIENTO Y MEDIOS': 'text-purple-500',
+    'CATÁSTROFES Y ACCIDENTES': 'text-red-600',
+    'CIENCIA Y TECNOLOGÍA': 'text-blue-500',
+    'CONFLICTO, GUERRA Y PAZ': 'text-red-800',
+    'DEPORTE': 'text-orange-500',
+    'CRIMEN, LEY Y JUSTICIA': 'text-rose-600',
+    'ECONOMÍA, NEGOCIOS Y FINANZAS': 'text-emerald-500',
+    'EDUCACIÓN': 'text-indigo-500',
+    'MEDIOAMBIENTE': 'text-green-500',
     'SALUD': 'text-rose-500',
-    'CULTURA': 'text-purple-500',
-    'CIENCIA': 'text-indigo-500',
-    'SOCIEDAD': 'text-pink-500',
-    'INTERNACIONAL': 'text-cyan-600'
+    'INTERÉS HUMANO': 'text-pink-500',
+    'TRABAJO': 'text-amber-500',
+    'ESTILO DE VIDA Y OCIO': 'text-cyan-500',
+    'POLÍTICA': 'text-red-500',
+    'RELIGIÓN Y CREENCIAS': 'text-violet-500',
+    'SOCIEDAD': 'text-pink-400',
+    'CLIMA Y TIEMPO': 'text-sky-500',
 };
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -511,21 +519,21 @@ async function eliminarCuenta() {
 }
 
 function navegar(viewId) {
-    const sections = ['dashboard', 'resumen', 'alertas', 'fuentes', 'notificaciones', 'perfil'];
+    const sections = ['dashboard', 'resumen', 'alertas', 'fuentes', 'notificaciones', 'noticias', 'perfil'];
     sections.forEach(id => {
         const section = document.getElementById(`view-${id}`);
         if (section) section.classList.add('hidden');
     });
-    
+
     const target = document.getElementById(`view-${viewId}`);
     if (target) target.classList.remove('hidden');
 
-    const buttons = ['dashboard', 'resumen', 'alertas', 'fuentes', 'notificaciones', 'perfil'];
+    const buttons = ['dashboard', 'resumen', 'alertas', 'fuentes', 'notificaciones', 'noticias', 'perfil'];
     buttons.forEach(id => {
         const btn = document.getElementById(`btn-${id}`);
         if (btn) btn.classList.remove('nav-active');
     });
-    
+
     const btn = document.getElementById(`btn-${viewId}`);
     if (btn) btn.classList.add('nav-active');
 
@@ -534,6 +542,7 @@ function navegar(viewId) {
     if (viewId === 'fuentes') cargarFuentes();
     if (viewId === 'notificaciones') cargarNotificaciones();
     if (viewId === 'resumen') cargarNubePalabras();
+    if (viewId === 'noticias') buscarNoticias();
 }
 
 function getAuthHeaders() {
@@ -773,6 +782,53 @@ async function eliminarNotificacion(alertId, notifId) {
     }
 }
 
+async function buscarNoticias() {
+    const q = (document.getElementById("noticias-search")?.value || "").trim();
+    const categoria = document.getElementById("filter-category")?.value || "";
+    const container = document.getElementById("lista-noticias-container");
+    const countEl = document.getElementById("noticias-count");
+    if (!container) return;
+
+    container.innerHTML = `<div class="text-center p-12 text-slate-400 text-[10px] font-black uppercase">Buscando...</div>`;
+
+    try {
+        const params = new URLSearchParams();
+        if (q) params.append("q", q);
+        if (categoria) params.append("categoria", categoria);
+
+        const res = await fetch(`${API_URL}/noticias?${params.toString()}`, { headers: getAuthHeaders() });
+        const noticias = await res.json();
+
+        if (countEl) countEl.innerText = `${noticias.length} resultado${noticias.length !== 1 ? 's' : ''}`;
+
+        if (!noticias.length) {
+            container.innerHTML = `<div class="text-center p-12 bg-slate-50 rounded-[32px] border-2 border-dashed border-slate-200"><i class="fa-solid fa-folder-open text-slate-200 text-4xl mb-4"></i><p class="text-[10px] font-black text-slate-400 uppercase">Sin resultados para esta búsqueda</p></div>`;
+            return;
+        }
+
+        container.innerHTML = "";
+        noticias.forEach(n => {
+            const tpl = document.getElementById("tpl-noticia-card").content.cloneNode(true);
+            tpl.querySelector(".noticia-titulo").innerText = n.titulo || "Sin título";
+            tpl.querySelector(".noticia-resumen").innerText = n.resumen || "";
+            tpl.querySelector(".noticia-cat").innerText = n.categoria || "";
+            const link = tpl.querySelector(".noticia-link");
+            link.href = n.link || "#";
+            container.appendChild(tpl);
+        });
+    } catch (e) {
+        console.error("Error buscando noticias:", e);
+        container.innerHTML = `<div class="text-center p-8 text-red-400 text-[10px] font-black uppercase">Error al conectar con el servidor</div>`;
+    }
+}
+
+function buscarDesdeHeader(q) {
+    navegar('noticias');
+    const input = document.getElementById("noticias-search");
+    if (input) input.value = q;
+    buscarNoticias();
+}
+
 async function initCharts(metrics) {
     const ctx1 = document.getElementById('chartEvolucion')?.getContext('2d');
     const container2 = document.getElementById('d3-chart-container');
@@ -978,6 +1034,32 @@ async function cargarCategoriasDinamicas() {
                     alertFrequencySelect.appendChild(opt);
                 });
             }
+        }
+
+        // Rellenar filtro de búsqueda de noticias
+        const noticiasFilterSelect = document.getElementById("filter-category");
+        if (noticiasFilterSelect) {
+            const defaultOpt = noticiasFilterSelect.querySelector("option[value='']");
+            noticiasFilterSelect.innerHTML = '';
+            if (defaultOpt) noticiasFilterSelect.appendChild(defaultOpt.cloneNode(true));
+            categorias.forEach(cat => {
+                const opt = tplOpt.content.cloneNode(true).querySelector("option");
+                opt.value = cat;
+                opt.innerText = cat;
+                noticiasFilterSelect.appendChild(opt);
+            });
+        }
+
+        // Rellenar selector de nube de palabras
+        const resumenSelect = document.getElementById("resumen-selector-categoria");
+        if (resumenSelect) {
+            resumenSelect.innerHTML = '';
+            categorias.forEach(cat => {
+                const opt = tplOpt.content.cloneNode(true).querySelector("option");
+                opt.value = cat;
+                opt.innerText = cat;
+                resumenSelect.appendChild(opt);
+            });
         }
 
     } catch (e) {

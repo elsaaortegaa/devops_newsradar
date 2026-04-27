@@ -112,6 +112,7 @@
                 <button onclick="navegar('alertas')" id="btn-alertas" class="nav-item w-full flex items-center p-3 text-xs font-bold rounded-xl transition-all"><i class="fa-solid fa-bell mr-3 w-5"></i> ALERTAS</button>
                 <button onclick="navegar('fuentes')" id="btn-fuentes" class="nav-item w-full flex items-center p-3 text-xs font-bold rounded-xl transition-all"><i class="fa-solid fa-rss mr-3 w-5"></i> <span>FUENTES Y RSS</span></button>
                 <button onclick="navegar('notificaciones')" id="btn-notificaciones" class="nav-item w-full flex items-center p-3 text-xs font-bold rounded-xl transition-all"><i class="fa-solid fa-envelope mr-3 w-5"></i> NOTIFICACIONES</button>
+                <button onclick="navegar('noticias')" id="btn-noticias" class="nav-item w-full flex items-center p-3 text-xs font-bold rounded-xl transition-all"><i class="fa-solid fa-newspaper mr-3 w-5"></i> NOTICIAS</button>
                 <button onclick="navegar('perfil')" id="btn-perfil" class="nav-item w-full flex items-center p-3 text-xs font-bold rounded-xl transition-all"><i class="fa-solid fa-user mr-3 w-5"></i> <span>PERFIL</span></button>
             </nav>
             <div class="p-4 border-t border-slate-800 mt-auto">
@@ -127,7 +128,7 @@
                 <div class="flex-1 max-w-lg">
                     <div class="relative">
                         <i class="fa-solid fa-search absolute left-4 top-1/2 -translate-y-1/2 text-slate-300"></i>
-                        <input type="text" placeholder="BUSCAR..." class="w-full bg-slate-50 rounded-xl py-2 pl-12 pr-4 text-[10px] font-black uppercase outline-none ring-1 ring-slate-100 focus:ring-blue-500/20">
+                        <input type="text" id="header-search" placeholder="BUSCAR NOTICIAS..." class="w-full bg-slate-50 rounded-xl py-2 pl-12 pr-4 text-[10px] font-black uppercase outline-none ring-1 ring-slate-100 focus:ring-blue-500/20" onkeydown="if(event.key==='Enter') buscarDesdeHeader(this.value)">
                     </div>
                 </div>
                 <div class="flex items-center gap-6">
@@ -228,6 +229,25 @@
                     <div id="lista-notificaciones-container" class="space-y-4 bg-slate-100/80 p-6 rounded-[32px]">
                         <div class="text-center p-8 text-slate-400 text-[10px] font-black uppercase">No hay notificaciones</div>
                     </div>
+                </div>
+
+                <!-- NOTICIAS -->
+                <div id="view-noticias" class="view-section hidden">
+                    <div class="flex justify-between items-center mb-8">
+                        <h2 class="text-2xl font-black uppercase tracking-tighter">Noticias</h2>
+                        <span id="noticias-count" class="text-[10px] font-black text-slate-400 uppercase"></span>
+                    </div>
+                    <div class="flex gap-4 mb-8">
+                        <div class="relative flex-1">
+                            <i class="fa-solid fa-search absolute left-4 top-1/2 -translate-y-1/2 text-slate-300"></i>
+                            <input type="text" id="noticias-search" placeholder="BUSCAR POR PALABRA CLAVE..." class="w-full bg-white border rounded-2xl py-4 pl-12 pr-4 text-[10px] font-black uppercase outline-none ring-1 ring-slate-100 focus:ring-blue-500/20" onkeydown="if(event.key==='Enter') buscarNoticias()">
+                        </div>
+                        <select id="filter-category" onchange="buscarNoticias()" class="bg-white border rounded-2xl px-4 text-[10px] font-black uppercase outline-none ring-1 ring-slate-100">
+                            <option value="">TODAS LAS CATEGORÍAS</option>
+                        </select>
+                        <button onclick="buscarNoticias()" class="bg-blue-600 text-white px-8 py-4 rounded-2xl text-[10px] font-black shadow-lg shadow-blue-500/30 uppercase">Buscar</button>
+                    </div>
+                    <div id="lista-noticias-container" class="space-y-4"></div>
                 </div>
 
                 <!-- PERFIL -->
@@ -345,6 +365,19 @@
             <div class="flex items-center gap-6">
                 <span class="text-[9px] font-black text-slate-300 notif-fecha"></span>
                 <button class="text-slate-200 hover:text-red-500 transition btn-del-notif"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+        </div>
+    </template>
+
+    <template id="tpl-noticia-card">
+        <div class="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm hover:border-blue-200 transition border-l-4 border-l-blue-600">
+            <div class="flex items-start justify-between gap-4">
+                <div class="flex-1 min-w-0">
+                    <h4 class="font-black text-slate-800 text-xs uppercase mb-2 noticia-titulo truncate"></h4>
+                    <p class="text-[10px] text-slate-500 mb-3 noticia-resumen line-clamp-2"></p>
+                    <a class="noticia-link text-blue-500 text-[9px] font-black uppercase tracking-widest hover:underline" target="_blank">LEER FUENTE →</a>
+                </div>
+                <span class="noticia-cat px-3 py-1 bg-blue-50 text-blue-600 rounded-full text-[9px] font-black uppercase whitespace-nowrap shrink-0"></span>
             </div>
         </div>
     </template>

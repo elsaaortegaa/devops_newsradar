@@ -248,14 +248,17 @@ def procesar_todas_las_fuentes_general(fuentes: Optional[List[str]] = None) -> L
 
     encontradas: List[dict] = []
     
-    # Mapeo simple para categorización automática
+    # Mapeo para categorización automática usando categorías IPTC oficiales
     keywords_cat = {
-        "ECONOMIA": ["economia", "finanzas", "bolsa", "vivienda", "pib"],
-        "DEPORTES": ["marca", "deporte", "futbol", "liga", "baloncesto"],
-        "TECNOLOGIA": ["tecnologia", "ciencia", "ia", "software", "digital"],
-        "POLITICA": ["espana", "nacional", "gobierno", "politica", "congreso"],
-        "CULTURA": ["cultura", "cine", "musica", "arte"],
-        "SALUD": ["salud", "sanidad", "bienestar"]
+        "Economía, negocios y finanzas": ["economia", "finanzas", "bolsa", "vivienda", "pib", "mercado"],
+        "Deporte": ["marca", "deporte", "futbol", "liga", "baloncesto", "tenis"],
+        "Ciencia y tecnología": ["tecnologia", "ciencia", "ia", "software", "digital", "innovacion"],
+        "Política": ["espana", "nacional", "gobierno", "politica", "congreso", "moncloa"],
+        "Artes, cultura, entretenimiento y medios": ["cultura", "cine", "musica", "arte", "teatro"],
+        "Salud": ["salud", "sanidad", "bienestar", "hospital", "medico"],
+        "Medioambiente": ["clima", "medioambiente", "sostenibilidad", "energia", "renovable"],
+        "Crimen, ley y justicia": ["crimen", "justicia", "policia", "juicio", "delito"],
+        "Catástrofes y accidentes": ["catastrofe", "accidente", "terremoto", "incendio", "emergencia"],
     }
 
     for url in fuentes:
@@ -264,7 +267,7 @@ def procesar_todas_las_fuentes_general(fuentes: Optional[List[str]] = None) -> L
             
             # Determinar categoría base por URL
             url_lower = url.lower()
-            categoria_auto = "SOCIEDAD"
+            categoria_auto = "Sociedad"
             for cat, words in keywords_cat.items():
                 if any(w in url_lower for w in words):
                     categoria_auto = cat

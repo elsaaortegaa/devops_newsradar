@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import unicodedata
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
 from uuid import uuid4
@@ -204,6 +205,17 @@ class RSSChannel(RSSChannelBase):
     information_source_id: int
 
 
+class NoticiaBase(BaseModel):
+    titulo: str
+    link: str
+    resumen: str
+    categoria: str
+
+
+class Noticia(NoticiaBase):
+    id: int
+
+
 class StatsBase(BaseModel):
     metrics: List[Metric] = Field(default_factory=list)
 
@@ -255,6 +267,8 @@ notifications_store: Dict[int, Notification] = {}
 information_sources_store: Dict[int, InformationSource] = {}
 rss_channels_store: Dict[int, RSSChannel] = {}
 stats_store: Dict[int, Stats] = {}
+noticias_store: Dict[int, Noticia] = {}
+noticias_links_vistos: set = set()
 
 active_tokens: Dict[str, int] = {}
 
@@ -267,6 +281,7 @@ counters = {
     "information_sources": 1,
     "rss_channels": 1,
     "stats": 1,
+    "noticias": 1,
 }
 
 
@@ -323,6 +338,29 @@ def ensure_rss_for_source(source_id: int, channel_id: int) -> RSSChannel:
     if not channel or channel.information_source_id != source_id:
         raise HTTPException(status_code=404, detail="Canal RSS no encontrado para la fuente")
     return channel
+
+
+def sin_tildes(texto: str) -> str:
+    return ''.join(c for c in unicodedata.normalize('NFD', texto) if unicodedata.category(c) != 'Mn')
+
+
+def guardar_noticias(noticias: List[dict]) -> int:
+    """Persiste noticias nuevas en noticias_store, deduplica por link. Retorna cuántas son nuevas."""
+    nuevas = 0
+    for n in noticias:
+        link = n.get("link", "")
+        if link and link not in noticias_links_vistos:
+            noticias_links_vistos.add(link)
+            nid = next_id("noticias")
+            noticias_store[nid] = Noticia(
+                id=nid,
+                titulo=n.get("titulo", ""),
+                link=link,
+                resumen=n.get("resumen", ""),
+                categoria=n.get("categoria", ""),
+            )
+            nuevas += 1
+    return nuevas
 
 
 def sanitize_user(user: UserInDB) -> User:
@@ -383,17 +421,25 @@ def create_seed_data() -> None:
         password=hash_password("admin123"),
     )
 
-    # Categorías IPTC de primer nivel
+    # Categorías IPTC de primer nivel (estándar oficial)
     iptc_categories = [
-        "TECNOLOGIA",
-        "POLITICA",
-        "ECONOMIA",
-        "DEPORTES",
-        "SALUD",
-        "CULTURA",
-        "CIENCIA",
-        "SOCIEDAD",
-        "INTERNACIONAL"
+        "Artes, cultura, entretenimiento y medios",
+        "Catástrofes y accidentes",
+        "Ciencia y tecnología",
+        "Conflicto, guerra y paz",
+        "Deporte",
+        "Crimen, ley y justicia",
+        "Economía, negocios y finanzas",
+        "Educación",
+        "Medioambiente",
+        "Salud",
+        "Interés humano",
+        "Trabajo",
+        "Estilo de vida y ocio",
+        "Política",
+        "Religión y creencias",
+        "Sociedad",
+        "Clima y tiempo",
     ]
     for cat_name in iptc_categories:
         cat_id = next_id("categories")
@@ -439,7 +485,8 @@ async def periodic_news_update():
             print(f"[{datetime.now().strftime('%H:%M:%S')}] Backend: Iniciando lectura global de RSS...", flush=True)
             urls_actuales = [str(src.url) for src in information_sources_store.values()]
             noticias = procesar_todas_las_fuentes_general(urls_actuales)
-            print(f"Backend: Procesadas {len(noticias)} noticias globales.", flush=True)
+            nuevas = guardar_noticias(noticias)
+            print(f"Backend: Procesadas {len(noticias)} noticias globales ({nuevas} nuevas).", flush=True)
             
             stats_id = 1
             current_stats = stats_store.get(stats_id)
@@ -778,6 +825,9 @@ def _run_rss_processing(alert_id: int, noticias_globales: Optional[List[dict]] =
         fuentes=rss_urls or None, 
         noticias_pre_cargadas=noticias_globales
     )
+
+    # Persistir noticias encontradas
+    guardar_noticias(noticias)
 
     # Solo creamos la notificación si realmente hemos encontrado noticias (Objetivo 3)
     if len(noticias) > 0:
@@ -1148,6 +1198,36 @@ def delete_source_channel(
     ensure_information_source_exists(source_id)
     ensure_rss_for_source(source_id, channel_id)
     rss_channels_store.pop(channel_id, None)
+
+
+# ---------------------------------------------------------------------------
+# Noticias (Objetivo 6b – búsqueda y visualización)
+# ---------------------------------------------------------------------------
+
+@app.get(f"{API_PREFIX}/noticias", response_model=List[Noticia], tags=["noticias"])
+def get_noticias(
+    q: str = "",
+    categoria: str = "",
+    _: UserInDB = Depends(get_current_user),
+) -> List[Noticia]:
+    """
+    Devuelve las noticias almacenadas.
+    - q: filtra por palabra en título o resumen (case-insensitive)
+    - categoria: filtra por categoría exacta (case-insensitive)
+    """
+    resultado = list(noticias_store.values())
+
+    if categoria:
+        resultado = [n for n in resultado if sin_tildes(n.categoria.lower()) == sin_tildes(categoria.lower())]
+
+    if q:
+        q_norm = sin_tildes(q.lower())
+        resultado = [
+            n for n in resultado
+            if q_norm in sin_tildes(n.titulo.lower()) or q_norm in sin_tildes(n.resumen.lower())
+        ]
+
+    return resultado
 
 
 # ---------------------------------------------------------------------------
