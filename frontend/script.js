@@ -25,6 +25,7 @@ const CATEGORY_COLORS = {
 };
 
 document.addEventListener("DOMContentLoaded", () => {
+    applyTranslations();
     const token = localStorage.getItem("token");
     if (token) {
         iniciarApp();
@@ -246,6 +247,7 @@ async function actualizarStats() {
     } catch (e) { 
         console.error("Error en estadísticas", e); 
     }
+    applyTranslations();
 }
 
 function actualizarCuadradosResumen(metrics) {
@@ -306,12 +308,13 @@ async function cargarAlertas() {
             });
         } else {
             const temp = document.getElementById("tpl-empty-state").content.cloneNode(true);
-            temp.querySelector(".empty-txt").innerText = "No hay alertas configuradas";
+            temp.querySelector(".empty-txt").innerText = translations[currentLang].no_alertas;
             container.appendChild(temp);
         }
     } catch (e) { 
         console.error("Error cargando alertas", e); 
     }
+    applyTranslations();
 }
 
 async function guardarAlerta() {
@@ -543,6 +546,7 @@ function navegar(viewId) {
     if (viewId === 'notificaciones') cargarNotificaciones();
     if (viewId === 'resumen') cargarNubePalabras();
     if (viewId === 'noticias') buscarNoticias();
+    applyTranslations();
 }
 
 function getAuthHeaders() {
@@ -648,6 +652,7 @@ async function cargarFuentes() {
         temp.querySelector(".table-error-msg").innerText = "No se pudo conectar con el servidor de fuentes";
         tbody.appendChild(temp);
     }
+    applyTranslations();
 }
 
 function mostrarNuevaFuente() {
@@ -731,12 +736,13 @@ async function cargarNotificaciones() {
             });
         } else {
             const temp = document.getElementById("tpl-empty-state").content.cloneNode(true);
-            temp.querySelector(".empty-txt").innerText = "No hay notificaciones";
+            temp.querySelector(".empty-txt").innerText = translations[currentLang].no_notificaciones;
             container.appendChild(temp);
         }
     } catch (e) {
         console.error("Error al cargar notificaciones", e);
     }
+    applyTranslations();
 }
 
 async function marcarTodasComoLeidas() {
@@ -789,7 +795,9 @@ async function buscarNoticias() {
     const countEl = document.getElementById("noticias-count");
     if (!container) return;
 
-    container.innerHTML = `<div class="text-center p-12 text-slate-400 text-[10px] font-black uppercase">Buscando...</div>`;
+    const t = translations[currentLang];
+
+    container.innerHTML = `<div class="text-center p-12 text-slate-400 text-[10px] font-black uppercase">${t.buscando}</div>`;
 
     try {
         const params = new URLSearchParams();
@@ -802,14 +810,14 @@ async function buscarNoticias() {
         if (countEl) countEl.innerText = `${noticias.length} resultado${noticias.length !== 1 ? 's' : ''}`;
 
         if (!noticias.length) {
-            container.innerHTML = `<div class="text-center p-12 bg-slate-50 rounded-[32px] border-2 border-dashed border-slate-200"><i class="fa-solid fa-folder-open text-slate-200 text-4xl mb-4"></i><p class="text-[10px] font-black text-slate-400 uppercase">Sin resultados para esta búsqueda</p></div>`;
+            container.innerHTML = `<div class="text-center p-12 bg-slate-50 rounded-[32px] border-2 border-dashed border-slate-200"><i class="fa-solid fa-folder-open text-slate-200 text-4xl mb-4"></i><p class="text-[10px] font-black text-slate-400 uppercase"> ${t.sin_resultados}</p></div>`;
             return;
         }
 
         container.innerHTML = "";
         noticias.forEach(n => {
             const tpl = document.getElementById("tpl-noticia-card").content.cloneNode(true);
-            tpl.querySelector(".noticia-titulo").innerText = n.titulo || "Sin título";
+            tpl.querySelector(".noticia-titulo").innerText = n.titulo || t.sin_titulo;
             tpl.querySelector(".noticia-resumen").innerText = n.resumen || "";
             tpl.querySelector(".noticia-cat").innerText = n.categoria || "";
             const link = tpl.querySelector(".noticia-link");
@@ -818,8 +826,9 @@ async function buscarNoticias() {
         });
     } catch (e) {
         console.error("Error buscando noticias:", e);
-        container.innerHTML = `<div class="text-center p-8 text-red-400 text-[10px] font-black uppercase">Error al conectar con el servidor</div>`;
+        container.innerHTML = `<div class="text-center p-8 text-red-400 text-[10px] font-black uppercase">${t.error_conexion}</div>`;
     }
+    applyTranslations();
 }
 
 function buscarDesdeHeader(q) {
@@ -1065,4 +1074,180 @@ async function cargarCategoriasDinamicas() {
     } catch (e) {
         console.error("Error cargando categorías dinámicas", e);
     }
+    applyTranslations();
+}
+
+//Cambiar idioma
+
+function setLanguage(lang) {
+    localStorage.setItem("lang", lang);
+    currentLang = lang;
+    applyTranslations();
+}
+
+
+
+let currentLang = localStorage.getItem("lang") || "es";
+
+const translations = {
+    es: {
+        dashboard: "DASHBOARD",
+
+        resumen: "RESUMEN",
+        wordcloud: "Nube de palabras",
+
+        alerts: "ALERTAS",
+        crear_alerta: "Crear alerta",
+
+        fuentes: "FUENTES Y RSS",
+        add_source: "Añadir fuente",
+
+        notificaciones: "NOTIFICACIONES",
+        mark_read: "Marcar todas como leídas",
+
+        noticias: "NOTICIAS",
+        search_news: "Buscar por palabra clave...",
+        all_categories: "Todas las categorías",
+        buscar: "Buscar",
+
+        profile: "PERFIL",
+        config: "Configuración de cuenta",
+        nombre: "Nombre",
+        apellidos: "Apellidos",
+        organizacion: "Organización",
+        email: "Email",
+        update: "Actualizar datos",
+        change_password: "Cambiar contraseña",
+        delete_account: "Eliminar cuenta",
+        
+
+        logout: "Cerrar Sesión",
+        search: "BUSCAR NOTICIAS...",
+
+        stat_fuentes: "Fuentes",
+        stat_noticias: "Noticias",
+        stat_alertas: "Alertas",
+        stat_categorias: "Categorías",
+
+        grafico: "Extracción de noticias por día",
+        distribucion: "Distribución por categoría",
+        no_alertas: "No hay alertas configuradas",
+        no_notificaciones: "No hay notificaciones",
+        buscando: "Buscando...",
+        sin_resultados: "Sin resultados para esta búsqueda",
+        error_conexion: "Error al conectar con el servidor",
+        sin_titulo: "Sin título"
+    },
+    en: {
+        dashboard: "DASHBOARD",
+
+        resumen: "SUMMARY",
+        wordcloud: "Word cloud",
+
+        alerts: "ALERTS",
+        crear_alerta: "Create alert",
+
+        fuentes: "SOURCES & RSS",
+        add_source: "Add source",
+
+        notificaciones: "NOTIFICATIONS",
+        mark_read: "Mark all as read",
+
+        noticias: "NEWS",
+        search_news: "Search by keyword...",
+        all_categories: "All categories",
+        buscar: "Search",
+
+        profile: "PROFILE",
+        config: "Account Settings",
+        nombre: "Name",
+        apellidos: "Surname",
+        organizacion: "Organization",
+        email: "Email",
+        update: "Update data",
+        change_password: "Change password",
+        delete_account: "Delete account",
+
+        logout: "Logout",
+        search: "SEARCH NEWS...",
+
+        stat_fuentes: "Sources",
+        stat_noticias: "News",
+        stat_alertas: "Alerts",
+        stat_categorias: "Categories",
+
+        grafico: "News extraction per day",
+        distribucion: "Category distribution",
+        no_alertas: "No alerts configured",
+        no_notificaciones: "No notifications",
+        buscando: "Searching...", //Alertas
+        sin_resultados: "No results found",
+        error_conexion: "Error connecting to server",
+        sin_titulo: "No title"
+    }
+};
+
+function applyTranslations() {
+    const t = translations[currentLang];
+
+    // NAVBAR
+    document.getElementById("btn-dashboard").innerHTML =
+        `<i class="fa-solid fa-table-columns mr-3 w-5"></i> ${t.dashboard}`;
+
+    document.getElementById("btn-resumen").innerHTML =
+        `<i class="fa-solid fa-cloud mr-3 w-5"></i> ${t.resumen}`;
+
+    document.getElementById("btn-alertas").innerHTML =
+        `<i class="fa-solid fa-bell mr-3 w-5"></i> ${t.alerts}`;
+
+    document.getElementById("btn-fuentes").innerHTML =
+        `<i class="fa-solid fa-rss mr-3 w-5"></i> ${t.fuentes}`;
+
+    document.getElementById("btn-notificaciones").innerHTML =
+        `<i class="fa-solid fa-envelope mr-3 w-5"></i> ${t.notificaciones}`;
+
+    document.getElementById("btn-noticias").innerHTML =
+        `<i class="fa-solid fa-newspaper mr-3 w-5"></i> ${t.noticias}`;
+
+    document.getElementById("btn-perfil").innerHTML =
+        `<i class="fa-solid fa-user mr-3 w-5"></i> ${t.profile}`;
+
+    // SEARCH
+
+    const search = document.getElementById("header-search");
+    if (search) search.placeholder = t.search;
+
+
+    // LOGOUT
+    const logoutBtn = document.getElementById("btn-logout");
+    if (logoutBtn) logoutBtn.innerHTML =
+        `<i class="fa-solid fa-right-from-bracket mr-3 w-5"></i> ${t.logout}`;
+
+    // STATS (cards)
+
+    const statLabels = document.querySelectorAll("#view-dashboard p");
+    if (statLabels.length >= 4) {
+        statLabels[0].innerText = t.stat_fuentes;
+        statLabels[1].innerText = t.stat_noticias;
+        statLabels[2].innerText = t.stat_alertas;
+        statLabels[3].innerText = t.stat_categorias;
+    }
+
+    // TITULOS GRAFICOS
+
+    const titles = document.querySelectorAll("#view-dashboard h4");
+    if (titles.length >= 2) {
+        titles[0].innerText = t.grafico;
+        titles[1].innerText = t.distribucion;
+    }
+
+    // data-i18n (AUTOMÁTICO)
+
+    document.querySelectorAll("[data-i18n]").forEach(el => {
+        const key = el.getAttribute("data-i18n");
+
+        if (t[key]) {
+            el.innerText = t[key];
+        }
+    });
 }
