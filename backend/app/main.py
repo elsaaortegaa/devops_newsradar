@@ -2,8 +2,13 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import os
+import secrets
+import smtplib
 import unicodedata
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
 from typing import Dict, List, Optional
 from uuid import uuid4
 
@@ -247,6 +252,15 @@ class ResetPasswordRequest(BaseModel):
     new_password: str = Field(..., min_length=6, max_length=128)
 
 
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetWithTokenRequest(BaseModel):
+    token: str
+    new_password: str = Field(..., min_length=6, max_length=128)
+
+
 # Modelo de respuesta para el procesamiento RSS
 class RSSProcessResult(BaseModel):
     alert_id: int
@@ -271,6 +285,8 @@ noticias_store: Dict[int, Noticia] = {}
 noticias_links_vistos: set = set()
 
 active_tokens: Dict[str, int] = {}
+# token -> {user_id: int, expires_at: datetime}
+password_reset_tokens: Dict[str, dict] = {}
 
 counters = {
     "roles": 1,
@@ -579,13 +595,96 @@ def register(payload: UserCreate) -> User:
     tags=["auth"],
 )
 def reset_password(payload: ResetPasswordRequest) -> dict:
-    """Permite cambiar la contraseña de un usuario dado su email."""
+    """Permite cambiar la contraseña de un usuario dado su username (uso interno/admin)."""
     user = next((u for u in users_store.values() if u.first_name == payload.username), None)
     if not user:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
 
     updated = user.model_copy(update={"password": hash_password(payload.new_password)})
     users_store[user.id] = updated
+    return {"message": "Contraseña actualizada correctamente"}
+
+
+# ---------------------------------------------------------------------------
+# Recuperación de contraseña por email
+# ---------------------------------------------------------------------------
+
+def send_reset_email(to_email: str, token: str) -> bool:
+    """Envía el email con el código de recuperación. En modo dev imprime el token en consola."""
+    smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com")
+    smtp_port = int(os.getenv("SMTP_PORT", "587"))
+    smtp_user = os.getenv("SMTP_USER", "")
+    smtp_password = os.getenv("SMTP_PASSWORD", "")
+
+    if not smtp_user or not smtp_password:
+        # Modo desarrollo: mostrar el token en los logs del backend
+        print(f"[DEV - RESET TOKEN] Email: {to_email} | Token: {token}", flush=True)
+        return True
+
+    try:
+        msg = MIMEMultipart()
+        msg["From"] = smtp_user
+        msg["To"] = to_email
+        msg["Subject"] = "NewsRadar – Recuperación de contraseña"
+
+        body = (
+            f"Hola,\n\n"
+            f"Has solicitado restablecer tu contraseña en NewsRadar.\n\n"
+            f"Tu código de recuperación es:\n\n"
+            f"    {token}\n\n"
+            f"Introdúcelo en la aplicación junto con tu nueva contraseña.\n"
+            f"El código caduca en 30 minutos.\n\n"
+            f"Si no has solicitado este cambio, ignora este email.\n\n"
+            f"Equipo NewsRadar"
+        )
+        msg.attach(MIMEText(body, "plain", "utf-8"))
+
+        with smtplib.SMTP(smtp_host, smtp_port) as server:
+            server.ehlo()
+            server.starttls()
+            server.login(smtp_user, smtp_password)
+            server.send_message(msg)
+        return True
+    except Exception as exc:
+        print(f"[Email Error]: {exc}", flush=True)
+        return False
+
+
+@app.post(f"{API_PREFIX}/auth/forgot-password", response_model=dict, tags=["auth"])
+def forgot_password(payload: ForgotPasswordRequest) -> dict:
+    """Genera un token de recuperación y envía un email al usuario."""
+    user = next((u for u in users_store.values() if u.email == payload.email), None)
+
+    # Siempre devolvemos el mismo mensaje para evitar enumeración de emails
+    if user:
+        token = secrets.token_urlsafe(32)
+        expires_at = datetime.now(timezone.utc) + timedelta(minutes=30)
+        password_reset_tokens[token] = {"user_id": user.id, "expires_at": expires_at}
+        send_reset_email(user.email, token)
+
+    return {"message": "Si el email está registrado, recibirás el código en breve"}
+
+
+@app.post(f"{API_PREFIX}/auth/reset-password/confirm", response_model=dict, tags=["auth"])
+def reset_password_confirm(payload: ResetWithTokenRequest) -> dict:
+    """Valida el token recibido por email y actualiza la contraseña."""
+    token_data = password_reset_tokens.get(payload.token)
+
+    if not token_data:
+        raise HTTPException(status_code=400, detail="Código inválido o expirado")
+
+    if datetime.now(timezone.utc) > token_data["expires_at"]:
+        password_reset_tokens.pop(payload.token, None)
+        raise HTTPException(status_code=400, detail="El código ha expirado. Solicita uno nuevo")
+
+    user = users_store.get(token_data["user_id"])
+    if not user:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+
+    updated = user.model_copy(update={"password": hash_password(payload.new_password)})
+    users_store[user.id] = updated
+    password_reset_tokens.pop(payload.token, None)
+
     return {"message": "Contraseña actualizada correctamente"}
 
 

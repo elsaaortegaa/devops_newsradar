@@ -171,37 +171,75 @@ async function register() {
     }
 }
 
+async function solicitarReset() {
+    const email = document.getElementById("reset-email").value.trim();
+    if (!email) {
+        alert("Introduce tu email");
+        return;
+    }
+
+    try {
+        const res = await fetch(`${API_URL}/auth/forgot-password`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email: email })
+        });
+
+        if (res.ok) {
+            // Pasamos al paso 2 independientemente de si el email existe (seguridad)
+            document.getElementById("reset-step-1").classList.add("hidden");
+            document.getElementById("reset-step-2").classList.remove("hidden");
+        } else {
+            const data = await res.json();
+            alert(data.detail || "Error al procesar la solicitud");
+        }
+    } catch (e) {
+        alert("Error de conexión");
+    }
+}
+
 async function confirmarReset() {
-    const user = document.getElementById("reset-user").value.trim();
+    const token = document.getElementById("reset-token").value.trim();
     const pass = document.getElementById("reset-new-password").value.trim();
 
-    if (!user || !pass) {
+    if (!token || !pass) {
         alert("Completa todos los campos");
         return;
     }
 
     try {
-        const res = await fetch(`${API_URL}/auth/reset-password`, {
+        const res = await fetch(`${API_URL}/auth/reset-password/confirm`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ username: user, new_password: pass })
+            body: JSON.stringify({ token: token, new_password: pass })
         });
-        
+
         if (res.ok) {
-            alert("Contraseña actualizada con éxito");
+            alert("Contraseña actualizada con éxito. Ya puedes iniciar sesión.");
             toggleModal('modal-reset');
-            document.getElementById("reset-user").value = "";
-            document.getElementById("reset-new-password").value = "";
+            _resetModalState();
         } else {
             const data = await res.json();
-            alert(data.detail || "No se pudo actualizar: Usuario no encontrado");
+            alert(data.detail || "Código inválido o expirado");
         }
-    } catch (e) { 
-        alert("Error de conexión"); 
+    } catch (e) {
+        alert("Error de conexión");
     }
 }
 
+function _resetModalState() {
+    const s1 = document.getElementById("reset-step-1");
+    const s2 = document.getElementById("reset-step-2");
+    if (s1) s1.classList.remove("hidden");
+    if (s2) s2.classList.add("hidden");
+    ["reset-email", "reset-token", "reset-new-password"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = "";
+    });
+}
+
 function mostrarReset() {
+    _resetModalState();
     toggleModal('modal-reset');
 }
 
