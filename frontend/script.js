@@ -294,17 +294,20 @@ function actualizarCuadradosResumen(metrics) {
     if (!resumenDiv) return;
 
     resumenDiv.innerHTML = '';
+    const t = translations[currentLang];
 
     metrics.forEach(item => {
-        const cat = item.name.replace("_", " ").toUpperCase();
+        const catKey = item.name.replace("_", " ").toUpperCase();
+        const catLabel = (t.categorias && t.categorias[catKey]) ? t.categorias[catKey] : catKey;
         const porcentaje = Math.round((item.value / totalValue) * 100);
 
         const temp = document.getElementById("tpl-categoria-card").content.cloneNode(true);
-        
-        temp.querySelector(".cat-name").innerText = cat;
+
+        temp.querySelector(".cat-name").innerText = catLabel;
         temp.querySelector(".cat-percentage").innerText = `${porcentaje}%`;
         const impactEl = temp.querySelector(".cat-impact");
-        impactEl.classList.add(CATEGORY_COLORS[cat] || 'text-slate-500');
+        impactEl.innerText = t.impact_detected;
+        impactEl.classList.add(CATEGORY_COLORS[catKey] || 'text-slate-500');
 
         resumenDiv.appendChild(temp);
     });
@@ -638,7 +641,10 @@ async function cargarNubePalabras() {
                 const y = (Math.random() - 0.5) * height * 0.7;
                 return `translate(${x},${y})`;
             })
-            .text(d => d.name.toUpperCase())
+            .text(d => {
+                const key = d.name.toUpperCase();
+                return translations[currentLang].categorias[key] || key;
+            })
             .attr("class", "cursor-pointer hover:opacity-70 transition-opacity")
             .append("title")
             .text(d => `Frecuencia: ${d.value}`);
@@ -845,8 +851,12 @@ async function buscarNoticias() {
         const res = await fetch(`${API_URL}/noticias?${params.toString()}`, { headers: getAuthHeaders() });
         const noticias = await res.json();
 
-        if (countEl) countEl.innerText = `${noticias.length} resultado${noticias.length !== 1 ? 's' : ''}`;
+        const total = noticias.length;
 
+        if (countEl) {
+            const key = total === 1 ? "result" : "results";
+            countEl.innerText = `${total} ${translations[currentLang][key]}`;
+        }
         if (!noticias.length) {
             container.innerHTML = `<div class="text-center p-12 bg-slate-50 rounded-[32px] border-2 border-dashed border-slate-200"><i class="fa-solid fa-folder-open text-slate-200 text-4xl mb-4"></i><p class="text-[10px] font-black text-slate-400 uppercase"> ${t.sin_resultados}</p></div>`;
             return;
@@ -1066,7 +1076,8 @@ async function cargarCategoriasDinamicas() {
             categorias.forEach(cat => {
                 const opt = tplOpt.content.cloneNode(true).querySelector("option");
                 opt.value = cat;
-                opt.innerText = cat;
+                const key = cat.toUpperCase();
+                opt.innerText = translations[currentLang].categorias[key] || cat;
                 alertCategorySelect.appendChild(opt);
             });
 
@@ -1092,7 +1103,8 @@ async function cargarCategoriasDinamicas() {
             categorias.forEach(cat => {
                 const opt = tplOpt.content.cloneNode(true).querySelector("option");
                 opt.value = cat;
-                opt.innerText = cat;
+                const key = cat.toUpperCase();
+                opt.innerText = translations[currentLang].categorias[key] || cat;
                 noticiasFilterSelect.appendChild(opt);
             });
         }
@@ -1104,7 +1116,8 @@ async function cargarCategoriasDinamicas() {
             categorias.forEach(cat => {
                 const opt = tplOpt.content.cloneNode(true).querySelector("option");
                 opt.value = cat;
-                opt.innerText = cat;
+                const key = cat.toUpperCase();
+                opt.innerText = translations[currentLang].categorias[key] || cat;
                 resumenSelect.appendChild(opt);
             });
         }
@@ -1122,6 +1135,8 @@ function setLanguage(lang) {
     currentLang = lang;
     applyTranslations();
     actualizarFecha();
+    cargarCategoriasDinamicas();
+    cargarNubePalabras();
 }
 
 
@@ -1134,6 +1149,22 @@ const translations = {
 
         resumen: "RESUMEN",
         wordcloud: "Nube de palabras",
+        //Login
+        bienvenido: "BIENVENIDO",
+        usuario: "USUARIO",
+        contrasena: "CONTRASEÑA",
+        entrar: "ENTRAR",
+        no_cuenta: "¿No tienes cuenta? Regístrate",
+        ya_cuenta: "¿Ya tienes cuenta? Inicia sesión",
+        registro: "REGISTRO",
+        usuario_id: "USUARIO (ID)",
+        crear_cuenta: "CREAR CUENTA",
+        recuperar_acceso: "RECUPERAR ACCESO",
+        reset_texto_mail: "Introduce tu email y te enviaremos un código de recuperación",
+        send_code: "Enviar código",
+        tagline: "MONITORIZACIÓN INTELIGENTE",
+
+
         //Alertas
         alerts: "ALERTAS",
         crear_alerta: "+ Crear alerta",
@@ -1149,6 +1180,7 @@ const translations = {
         rss_channel: "CANAL RSS",
         category: "CATEGORÍA",
         active: "ACTIVO",
+
         //Notificaciones
         notificaciones: "NOTIFICACIONES",
         mark_read: "Marcar todas como leídas",
@@ -1158,6 +1190,8 @@ const translations = {
         all_categories: "Todas las categorías",
         buscar: "Buscar",
         read_source: "Leer fuente →",
+        result: "resultado",
+        results: "resultados",
         //Perfil
         profile: "PERFIL",
         config: "Configuración de cuenta",
@@ -1193,14 +1227,48 @@ const translations = {
         buscando: "Buscando...",
         sin_resultados: "Sin resultados para esta búsqueda",
         error_conexion: "Error al conectar con el servidor",
-        sin_titulo: "Sin título"
+        sin_titulo: "Sin título",
+        impact_detected: "Impacto detectado",
+        categorias: {
+            "SALUD": "SALUD",
+            "EDUCACIÓN": "EDUCACIÓN",
+            "POLÍTICA": "POLÍTICA",
+            "SOCIEDAD": "SOCIEDAD",
+            "DEPORTE": "DEPORTE",
+            "CIENCIA Y TECNOLOGÍA": "CIENCIA Y TECNOLOGÍA",
+            "ECONOMÍA, NEGOCIOS Y FINANZAS": "ECONOMÍA, NEGOCIOS Y FINANZAS",
+            "MEDIOAMBIENTE": "MEDIOAMBIENTE",
+            "CRIMEN, LEY Y JUSTICIA": "CRIMEN, LEY Y JUSTICIA",
+            "CONFLICTO, GUERRA Y PAZ": "CONFLICTO, GUERRA Y PAZ",
+            "ARTES, CULTURA, ENTRETENIMIENTO Y MEDIOS": "ARTES, CULTURA, ENTRETENIMIENTO Y MEDIOS",
+            "INTERÉS HUMANO": "INTERÉS HUMANO",
+            "TRABAJO": "TRABAJO",
+            "ESTILO DE VIDA Y OCIO": "ESTILO DE VIDA Y OCIO",
+            "RELIGIÓN Y CREENCIAS": "RELIGIÓN Y CREENCIAS",
+            "CLIMA Y TIEMPO": "CLIMA Y TIEMPO",
+            "CATÁSTROFES Y ACCIDENTES": "CATÁSTROFES Y ACCIDENTES"
+        }
     },
     en: {
         dashboard: "DASHBOARD",
 
         resumen: "SUMMARY",
         wordcloud: "Word cloud",
-
+        //Login
+        bienvenido: "WELCOME",
+        usuario: "USERNAME",
+        contrasena: "PASSWORD",
+        entrar: "LOGIN",
+        no_cuenta: "Don't have an account? Sign up",
+        ya_cuenta: "Already have an account? Login",
+        registro: "REGISTER",
+        usuario_id: "USER (ID)",
+        crear_cuenta: "CREATE ACCOUNT",
+        recuperar_acceso: "RECOVER ACCESS",
+        reset_texto_mail: "Enter your email and we will send you a recovery code",
+        send_code: "Send code",
+        tagline: "INTELLIGENT MONITORING",
+        //Alertas
         alerts: "ALERTS",
         crear_alerta: "+ Create alert",
         new_alert: "New alert",
@@ -1223,6 +1291,8 @@ const translations = {
         all_categories: "All categories",
         buscar: "Search",
         read_source: "Read source →",
+        result: "result",
+        results: "results",
 
         profile: "PROFILE",
         config: "Account Settings",
@@ -1256,7 +1326,27 @@ const translations = {
         buscando: "Searching...", //Alertas
         sin_resultados: "No results found",
         error_conexion: "Error connecting to server",
-        sin_titulo: "No title"
+        sin_titulo: "No title",
+        impact_detected: "Impact detected",
+        categorias: {
+            "SALUD": "HEALTH",
+            "EDUCACIÓN": "EDUCATION",
+            "POLÍTICA": "POLITICS",
+            "SOCIEDAD": "SOCIETY",
+            "DEPORTE": "SPORT",
+            "CIENCIA Y TECNOLOGÍA": "SCIENCE & TECHNOLOGY",
+            "ECONOMÍA, NEGOCIOS Y FINANZAS": "ECONOMY, BUSINESS & FINANCE",
+            "MEDIOAMBIENTE": "ENVIRONMENT",
+            "CRIMEN, LEY Y JUSTICIA": "CRIME, LAW & JUSTICE",
+            "CONFLICTO, GUERRA Y PAZ": "CONFLICT, WAR & PEACE",
+            "ARTES, CULTURA, ENTRETENIMIENTO Y MEDIOS": "ARTS, CULTURE & MEDIA",
+            "INTERÉS HUMANO": "HUMAN INTEREST",
+            "TRABAJO": "LABOR",
+            "ESTILO DE VIDA Y OCIO": "LIFESTYLE",
+            "RELIGIÓN Y CREENCIAS": "RELIGION & BELIEFS",
+            "CLIMA Y TIEMPO": "WEATHER",
+            "CATÁSTROFES Y ACCIDENTES": "DISASTERS & ACCIDENTS"
+        }
     }
 };
 
@@ -1330,6 +1420,17 @@ function applyTranslations() {
             el.innerText = t[key];
         }
     });
+    const resumenView = document.getElementById("view-resumen");
+    if (resumenView && !resumenView.classList.contains("hidden")) {
+        fetch(`${API_URL}/stats`, { headers: getAuthHeaders() })
+            .then(r => r.json())
+            .then(data => {
+                const metrics = ((data && data[0]?.metrics) || [])
+                    .filter(m => !m.name.startsWith("DAY_"));
+                actualizarCuadradosResumen(metrics);
+            })
+            .catch(() => {});
+    }
 }
 
 //Cambiar idioma a la fecha
@@ -1344,3 +1445,4 @@ function actualizarFecha() {
         el.innerText = d.toLocaleDateString(locale, options).toUpperCase();
     }
 }
+//Para categorías 
