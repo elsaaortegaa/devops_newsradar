@@ -1121,6 +1121,7 @@ function setLanguage(lang) {
     localStorage.setItem("lang", lang);
     currentLang = lang;
     applyTranslations();
+    actualizarFecha();
 }
 
 
@@ -1133,21 +1134,31 @@ const translations = {
 
         resumen: "RESUMEN",
         wordcloud: "Nube de palabras",
-
+        //Alertas
         alerts: "ALERTAS",
-        crear_alerta: "Crear alerta",
+        crear_alerta: "+ Crear alerta",
+        new_alert: "Nueva alerta",
+        alert_name: "Nombre de la alerta",
+        keywords: "Palabras clave (ej: IA, ROBÓTICA...)",
+        cancel: "Cancelar",
+        save_alert: "Guardar alerta",
 
+        //Fuentes
         fuentes: "FUENTES Y RSS",
         add_source: "Añadir fuente",
-
+        rss_channel: "CANAL RSS",
+        category: "CATEGORÍA",
+        active: "ACTIVO",
+        //Notificaciones
         notificaciones: "NOTIFICACIONES",
         mark_read: "Marcar todas como leídas",
-
+        //Noticias
         noticias: "NOTICIAS",
         search_news: "Buscar por palabra clave...",
         all_categories: "Todas las categorías",
         buscar: "Buscar",
-
+        read_source: "Leer fuente →",
+        //Perfil
         profile: "PERFIL",
         config: "Configuración de cuenta",
         nombre: "Nombre",
@@ -1157,9 +1168,17 @@ const translations = {
         update: "Actualizar datos",
         change_password: "Cambiar contraseña",
         delete_account: "Eliminar cuenta",
-        
+        role_assigned: "Rol asignado:",
+        current_password: "Contraseña actual",
+        new_password: "Nueva contraseña",
+        forgot_password: "Olvidé mi contraseña",
 
+        //Otros
         logout: "Cerrar Sesión",
+        status: "Estado:",
+        online: "ONLINE",
+        view_profile: "Ver perfil",
+
         search: "BUSCAR NOTICIAS...",
 
         stat_fuentes: "Fuentes",
@@ -1183,10 +1202,18 @@ const translations = {
         wordcloud: "Word cloud",
 
         alerts: "ALERTS",
-        crear_alerta: "Create alert",
+        crear_alerta: "+ Create alert",
+        new_alert: "New alert",
+        alert_name: "Alert name",
+        keywords: "Keywords (ej: IA, ROBOTICS...)",
+        cancel: "Cancel",
+        save_alert: "Save alert",
 
         fuentes: "SOURCES & RSS",
         add_source: "Add source",
+        rss_channel: "RSS FEED",
+        category: "CATEGORY",
+        active: "ACTIVE",
 
         notificaciones: "NOTIFICATIONS",
         mark_read: "Mark all as read",
@@ -1195,6 +1222,7 @@ const translations = {
         search_news: "Search by keyword...",
         all_categories: "All categories",
         buscar: "Search",
+        read_source: "Read source →",
 
         profile: "PROFILE",
         config: "Account Settings",
@@ -1205,8 +1233,15 @@ const translations = {
         update: "Update data",
         change_password: "Change password",
         delete_account: "Delete account",
+        role_assigned: "Assigned role:",
+        current_password: "Current password",
+        new_password: "New password",
+        forgot_password: "Forgot password",
 
         logout: "Logout",
+        status: "Status:",
+        online: "ONLINE",
+        view_profile: "View profile",
         search: "SEARCH NEWS...",
 
         stat_fuentes: "Sources",
@@ -1250,6 +1285,13 @@ function applyTranslations() {
     document.getElementById("btn-perfil").innerHTML =
         `<i class="fa-solid fa-user mr-3 w-5"></i> ${t.profile}`;
 
+    // PLACEHOLDERS
+    document.querySelectorAll("[data-i18n-placeholder]").forEach(el => {
+        const key = el.getAttribute("data-i18n-placeholder");
+        if (t[key]) el.placeholder = t[key];
+    });
+    
+
     // SEARCH
 
     const search = document.getElementById("header-search");
@@ -1288,4 +1330,17 @@ function applyTranslations() {
             el.innerText = t[key];
         }
     });
+}
+
+//Cambiar idioma a la fecha
+function actualizarFecha() {
+    const d = new Date();
+    const options = { day: 'numeric', month: 'long', year: 'numeric' };
+
+    const locale = currentLang === "en" ? "en-US" : "es-ES";
+
+    const el = document.getElementById("display-fecha");
+    if (el) {
+        el.innerText = d.toLocaleDateString(locale, options).toUpperCase();
+    }
 }
