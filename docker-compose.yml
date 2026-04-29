@@ -15,6 +15,8 @@ services:
       - DB_PATH=/app/data/newsradar.db
       - PYTHONUNBUFFERED=1
       - ES_HOST=http://elasticsearch:9200
+      - SMTP_USER=elsitaaortegaa@gmail.com
+      - SMTP_PASSWORD=zdrv jgjz qshz uhrm
     volumes:
       - sqlite_data:/app/data # Volumen compartido para la DB
       - ./backend/app:/backend/app # Hot-reload para desarrollo

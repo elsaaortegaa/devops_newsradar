@@ -658,7 +658,7 @@ def forgot_password(payload: ForgotPasswordRequest) -> dict:
     # Siempre devolvemos el mismo mensaje para evitar enumeración de emails
     if user:
         token = secrets.token_urlsafe(32)
-        expires_at = datetime.now(timezone.utc) + timedelta(minutes=30)
+        expires_at = datetime.now(timezone.utc) + timedelta(minutes=1440)
         password_reset_tokens[token] = {"user_id": user.id, "expires_at": expires_at}
         send_reset_email(user.email, token)
 
