@@ -28,31 +28,130 @@ from bs4 import BeautifulSoup
 # ---------------------------------------------------------------------------
 
 FUENTES_DEFAULT: List[str] = [
-    # RTVE
-    "https://www.rtve.es/rss/temas/noticias.xml",
-    # El País
-    "https://elpais.com/rss/elpais/portada.xml",
-    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/economia/portada",
-    # ABC
+    # RTVE 20
+    "https://www.rtve.es/rss/temas_noticias.xml",
+    "https://api2.rtve.es/rss/temas_andalucia.xml",
+    "https://api2.rtve.es/rss/temas_aragon.xml",
+    "https://api2.rtve.es/rss/temas_asturias.xml",
+    "https://api2.rtve.es/rss/temas_canarias.xml",
+    "https://api2.rtve.es/rss/temas_cantabria.xml",
+    "https://api2.rtve.es/rss/temas_castilla-mancha.xml",
+    "https://api2.rtve.es/rss/temas_castilla-leon.xml",
+    "https://api2.rtve.es/rss/temas_cataluna.xml",
+    "https://api2.rtve.es/rss/temas_comunidad-valenciana.xml",
+    "https://api2.rtve.es/rss/temas_extremadura.xml",
+    "https://api2.rtve.es/rss/temas_galicia.xml",
+    "https://api2.rtve.es/rss/temas_murcia.xml",
+    "https://api2.rtve.es/rss/temas_navarra.xml",
+    "https://api2.rtve.es/rss/temas_pais-vasco.xml",
+    "https://api2.rtve.es/rss/temas_rioja.xml",
+    "https://api2.rtve.es/rss/temas_comunidad-madrid.xml",
+    "https://api2.rtve.es/rss/temas_ceuta.xml",
+    "https://api2.rtve.es/rss/temas_melilla.xml",
+    "https://www.rtve.es/rss/temas_illes-balears.xml",
+
+    # El País 10
+    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada",
+    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/argentina/portada",
+    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/sociedad/portada",
+    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/tecnologia/portada",
+    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/deportes/portada",
+    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/gente/portada",
+    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/gastronomia",
+    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/eps",
+    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/elviajero",
+    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/ideas",
+    
+    # ABC 7
     "https://www.abc.es/rss/2.0/espana/",
     "https://www.abc.es/rss/2.0/economia/",
-    # Europa Press
+    "https://www.abc.es/rss/2.0/espana/casa-real/",
+    "https://www.abc.es/rss/2.0/economia/inmobiliario/",
+    "https://www.abc.es/rss/2.0/cultura/musica/",
+    "https://www.abc.es/rss/2.0/internacional/",
+    "https://www.abc.es/rss/2.0/salud/",
+
+
+    # Europa Press 1
     "https://www.europapress.es/rss/rss.aspx?ch=00066",
-    # El Confidencial
-    "https://www.elconfidencial.com/rss/",
+
+    # El Confidencial 20
+    "https://rss.elconfidencial.com/espana/",
     "https://rss.elconfidencial.com/economia/",
-    # Marca (Deporte)
+    "https://rss.elconfidencial.com/mercados/",
+    "https://rss.elconfidencial.com/empresas/",
+    "https://rss.elconfidencial.com/vivienda/",
+    "https://rss.elconfidencial.com/tags/otros/moviles-8601/",
+    "https://rss.elconfidencial.com/mercados/fondos-de-inversion/",
+    "https://rss.elconfidencial.com/deportes/futbol/",
+    "https://rss.elconfidencial.com/deportes/baloncesto/",
+    "https://rss.elconfidencial.com/deportes/formula-1/",
+    "https://rss.elconfidencial.com/deportes/tenis/",
+    "https://rss.elconfidencial.com/deportes/ciclismo/",
+    "https://rss.elconfidencial.com/deportes/golf/",
+    "https://rss.elconfidencial.com/tags/otros/libros-5344/",
+    "https://rss.elconfidencial.com/tags/otros/arte-6092/",
+    "https://rss.elconfidencial.com/tags/otros/cine-7354/",
+    "https://rss.alimente.elconfidencial.com/nutricion/",
+    "https://rss.alimente.elconfidencial.com/gastronomia-y-cocina/",
+    "https://rss.alimente.elconfidencial.com/recetas/",
+    "https://rss.elconfidencial.com/tags/temas/apps-9337/",
+
+    # Marca (Deporte) 21
     "https://e00-marca.uecdn.es/rss/portada.xml",
-    # Antena 3
-    "https://www.antena3.com/rss/noticias/",
-    # El Mundo
+    "https://objetos.estaticos-marca.com/rss/futbol/alaves.xml",
+    "https://objetos.estaticos-marca.com/rss/futbol/athletic.xml,"
+    "https://objetos.estaticos-marca.com/rss/futbol/atletico.xml",
+    "https://objetos.estaticos-marca.com/rss/futbol/barcelona.xml",
+    "https://objetos.estaticos-marca.com/rss/futbol/betis.xml",
+    "https://objetos.estaticos-marca.com/rss/futbol/celta.xml",
+    "https://objetos.estaticos-marca.com/rss/futbol/eibar.xml",
+    "https://objetos.estaticos-marca.com/rss/futbol/espanyol.xml",
+    "https://objetos.estaticos-marca.com/rss/futbol/getafe.xml",
+    "https://objetos.estaticos-marca.com/rss/futbol/granada.xml",
+    "https://objetos.estaticos-marca.com/rss/futbol/leganes.xml",
+    "https://objetos.estaticos-marca.com/rss/futbol/levante.xml",
+    "https://objetos.estaticos-marca.com/rss/futbol/mallorca.xml",
+    "https://objetos.estaticos-marca.com/rss/futbol/osasuna.xml",
+    "https://objetos.estaticos-marca.com/rss/futbol/real-madrid.xml",
+    "https://objetos.estaticos-marca.com/rss/futbol/real-sociedad.xml",
+    "https://objetos.estaticos-marca.com/rss/futbol/sevilla.xml",
+    "https://objetos.estaticos-marca.com/rss/futbol/valencia.xml",
+    "https://objetos.estaticos-marca.com/rss/futbol/valladolid.xml",
+    "https://objetos.estaticos-marca.com/rss/futbol/villarreal.xml",
+
+    # Antena 3 2
+    "https://www.antena3.com/noticias/rss/4043815.xml",
+    "https://www.antena3.com/noticias/rss/4013050.xml",
+
+    # El Mundo 1
     "https://e00-elmundo.uecdn.es/elmundo/rss/portada.xml",
-    # La Vanguardia
+
+    # La Vanguardia 11
     "https://www.lavanguardia.com/rss/home.xml",
-    # 20minutos
+    "https://www.lavanguardia.com/rss/internacional.xml",
+    "https://www.lavanguardia.com/rss/politica.xml",
+    "https://www.lavanguardia.com/rss/vida.xml",
+    "https://www.lavanguardia.com/rss/deportes.xml",
+    "https://www.lavanguardia.com/rss/economia.xml",
+    "https://www.lavanguardia.com/rss/opinion.xml",
+    "https://www.lavanguardia.com/rss/cultura.xml",
+    "https://www.lavanguardia.com/rss/gente.xml",
+    "https://www.lavanguardia.com/rss/sucesos.xml",
+    "https://www.lavanguardia.com/rss/participacion.xml",
+
+    # 20minutos 1
     "https://www.20minutos.es/rss/",
-    # La Moncloa (fuente oficial)
-    "https://www.lamoncloa.gob.es/paginas/varios/rss.aspx",
+
+    # La Moncloa (fuente oficial) 6
+    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=1",
+    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=2",
+    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=32",
+    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=15",
+    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=16",
+    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=17"
+
+
 ]
 
 # ---------------------------------------------------------------------------
