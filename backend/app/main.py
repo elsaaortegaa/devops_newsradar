@@ -115,6 +115,8 @@ class AlertBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=200)
     descriptors: List[str] = Field(default_factory=list)
     categories: List[AlertCategoryItem] = Field(default_factory=list)
+    rss_channels_ids: List[str] = Field(default_factory=list)
+    information_sources_ids: List[str] = Field(default_factory=list)
     cron_expression: str = Field(..., min_length=1, max_length=120)
 
 
@@ -126,6 +128,8 @@ class AlertUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=200)
     descriptors: Optional[List[str]] = None
     categories: Optional[List[AlertCategoryItem]] = None
+    rss_channels_ids: List[str] = Field(default_factory=list)
+    information_sources_ids: List[str] = Field(default_factory=list)
     cron_expression: Optional[str] = Field(None, min_length=1, max_length=120)
 
 
@@ -238,7 +242,7 @@ class Stats(StatsBase):
 
 
 class LoginRequest(BaseModel):
-    username: str
+    email: EmailStr
     password: str
 
 
@@ -407,6 +411,27 @@ def get_current_user(
     return user
 
 
+def require_gestor(current_user: UserInDB) -> None:
+    """
+    Lanza 403 si el usuario no tiene rol gestor_newsradar ni admin.
+    Los lectores no pueden crear, editar ni eliminar alertas (Objetivo 5 del enunciado).
+    """
+    gestor_role = next((r for r in roles_store.values() if r.name == "gestor_newsradar"), None)
+    admin_role = next((r for r in roles_store.values() if r.name == "admin"), None)
+
+    allowed_ids = set()
+    if gestor_role:
+        allowed_ids.add(gestor_role.id)
+    if admin_role:
+        allowed_ids.add(admin_role.id)
+
+    if not set(current_user.role_ids).intersection(allowed_ids):
+        raise HTTPException(
+            status_code=403,
+            detail="No tienes permisos para gestionar alertas. Rol requerido: gestor_newsradar",
+        )
+
+
 # ---------------------------------------------------------------------------
 # Datos iniciales (seed)
 # ---------------------------------------------------------------------------
@@ -415,17 +440,21 @@ def create_seed_data() -> None:
     if roles_store:
         return
 
-    # Roles
+    # Roles según el enunciado:
+    # - admin: usuario administrador inicial, puede asignar roles a nuevos usuarios
+    # - gestor_newsradar: puede gestionar alertas y añadir fuentes de información
+    # - lector: acceso a toda la plataforma en modo lectura, no puede gestionar alertas
     admin_role_id = next_id("roles")
     roles_store[admin_role_id] = Role(id=admin_role_id, name="admin")
 
-    user_role_id = next_id("roles")
-    roles_store[user_role_id] = Role(id=user_role_id, name="user")
+    gestor_role_id = next_id("roles")
+    roles_store[gestor_role_id] = Role(id=gestor_role_id, name="gestor_newsradar")
 
     reader_role_id = next_id("roles")
     roles_store[reader_role_id] = Role(id=reader_role_id, name="lector")
 
     # Usuario administrador inicial (contraseña hasheada)
+    # El admin tiene también el rol gestor_newsradar para poder gestionar alertas
     admin_user_id = next_id("users")
     users_store[admin_user_id] = UserInDB(
         id=admin_user_id,
@@ -433,7 +462,7 @@ def create_seed_data() -> None:
         first_name="Admin",
         last_name="NewsRadar",
         organization="NewsRadar",
-        role_ids=[admin_role_id],
+        role_ids=[admin_role_id, gestor_role_id],
         password=hash_password("admin123"),
     )
 
@@ -469,7 +498,7 @@ def create_seed_data() -> None:
         # Extraer un nombre legible del dominio de la URL
         name = url_str.split("//")[-1].split("/")[0].replace("www.", "").split(".")[0].upper()
         information_sources_store[source_id] = InformationSource(id=source_id, name=name, url=url_str)
-        
+
         # Crear también el canal RSS vinculado para que el procesamiento de alertas las encuentre
         channel_id = next_id("rss_channels")
         rss_channels_store[channel_id] = RSSChannel(
@@ -482,7 +511,6 @@ def create_seed_data() -> None:
     # Estadísticas iniciales para el Dashboard y Nube de Palabras
     if not stats_store:
         stats_id = next_id("stats")
-        # Inicializamos métricas de categorías e historial diario (DAY_0=Lunes ... DAY_6=Domingo)
         initial_metrics = [Metric(name=cat, value=0.0) for cat in iptc_categories]
         initial_metrics += [Metric(name=f"DAY_{i}", value=0.0) for i in range(7)]
         stats_store[stats_id] = Stats(
@@ -503,39 +531,34 @@ async def periodic_news_update():
             noticias = procesar_todas_las_fuentes_general(urls_actuales)
             nuevas = guardar_noticias(noticias)
             print(f"Backend: Procesadas {len(noticias)} noticias globales ({nuevas} nuevas).", flush=True)
-            
+
             stats_id = 1
             current_stats = stats_store.get(stats_id)
             if current_stats:
-                # Diccionario temporal para el conteo de categorías actuales
                 cat_counts = {m.name: 0.0 for m in current_stats.metrics if not m.name.startswith("DAY_")}
-                
+
                 for noticia in noticias:
                     cat_name = noticia.get("categoria", "SOCIEDAD").upper()
                     if cat_name in cat_counts:
                         cat_counts[cat_name] += 1.0
-                
-                # Día de la semana actual (0=Lunes, 6=Domingo)
+
                 today_key = f"DAY_{datetime.now().weekday()}"
 
-                # Actualizamos las métricas reales preservando el historial de otros días
                 for m in current_stats.metrics:
                     if m.name.startswith("DAY_"):
                         if m.name == today_key:
                             m.value = float(len(noticias))
                     else:
-                        # Actualizamos el conteo de la categoría
                         m.value = cat_counts.get(m.name, 0.0)
 
                 stats_store[stats_id] = current_stats
 
-            # Procesar automáticamente todas las alertas de usuario con la nueva información
             for alert_id in list(alerts_store.keys()):
                 _run_rss_processing(alert_id, noticias_globales=noticias)
         except Exception as e:
             print(f"[Background Task Error]: {e}", flush=True)
-        
-        await asyncio.sleep(60)  # Actualizar cada minuto para mayor dinamismo
+
+        await asyncio.sleep(60)
 
 
 @app.on_event("startup")
@@ -564,7 +587,7 @@ def root():
 
 @app.post(f"{API_PREFIX}/auth/login", response_model=TokenResponse, tags=["auth"])
 def login(payload: LoginRequest) -> TokenResponse:
-    user = next((u for u in users_store.values() if u.first_name == payload.username), None)
+    user = next((u for u in users_store.values() if u.email == payload.email), None)
     if user is None or user.password != hash_password(payload.password):
         raise HTTPException(status_code=401, detail="Credenciales inválidas")
 
@@ -617,7 +640,6 @@ def send_reset_email(to_email: str, token: str) -> bool:
     smtp_password = os.getenv("SMTP_PASSWORD", "")
 
     if not smtp_user or not smtp_password:
-        # Modo desarrollo: mostrar el token en los logs del backend
         print(f"[DEV - RESET TOKEN] Email: {to_email} | Token: {token}", flush=True)
         return True
 
@@ -655,7 +677,6 @@ def forgot_password(payload: ForgotPasswordRequest) -> dict:
     """Genera un token de recuperación y envía un email al usuario."""
     user = next((u for u in users_store.values() if u.email == payload.email), None)
 
-    # Siempre devolvemos el mismo mensaje para evitar enumeración de emails
     if user:
         token = secrets.token_urlsafe(32)
         expires_at = datetime.now(timezone.utc) + timedelta(minutes=1440)
@@ -837,7 +858,12 @@ def list_user_alerts(user_id: int, _: UserInDB = Depends(get_current_user)) -> L
     status_code=201,
     tags=["alerts"],
 )
-def create_user_alert(user_id: int, payload: AlertCreate, _: UserInDB = Depends(get_current_user)) -> Alert:
+def create_user_alert(
+    user_id: int,
+    payload: AlertCreate,
+    current_user: UserInDB = Depends(get_current_user),
+) -> Alert:
+    require_gestor(current_user)  # Solo gestor_newsradar y admin pueden crear alertas
     ensure_user_exists(user_id)
 
     # Máximo 20 alertas por usuario (Objetivo 1 del enunciado)
@@ -872,8 +898,9 @@ def update_user_alert(
     user_id: int,
     alert_id: int,
     payload: AlertUpdate,
-    _: UserInDB = Depends(get_current_user),
+    current_user: UserInDB = Depends(get_current_user),
 ) -> Alert:
+    require_gestor(current_user)  # Solo gestor_newsradar y admin pueden editar alertas
     alert = ensure_alert_for_user(user_id, alert_id)
     updated = alert.model_copy(update=payload.model_dump(exclude_unset=True))
     alerts_store[alert_id] = updated
@@ -887,7 +914,12 @@ def update_user_alert(
     response_class=Response,
     tags=["alerts"],
 )
-def delete_user_alert(user_id: int, alert_id: int, _: UserInDB = Depends(get_current_user)) -> None:
+def delete_user_alert(
+    user_id: int,
+    alert_id: int,
+    current_user: UserInDB = Depends(get_current_user),
+) -> None:
+    require_gestor(current_user)  # Solo gestor_newsradar y admin pueden eliminar alertas
     ensure_alert_for_user(user_id, alert_id)
     notification_ids = [n.id for n in notifications_store.values() if n.alert_id == alert_id]
     for notification_id in notification_ids:
@@ -910,25 +942,20 @@ def _run_rss_processing(alert_id: int, noticias_globales: Optional[List[dict]] =
 
     print(f"   [Alertas] Comprobando coincidencias para: '{alert.name}'...", flush=True)
 
-    # Obtenemos las URLs de los canales RSS almacenados en el sistema
     rss_urls = [str(ch.url) for ch in rss_channels_store.values()]
 
-    # Usamos el primer descriptor como keyword principal
     keyword = alert.descriptors[0] if alert.descriptors else alert.name
     categoria = alert.categories[0].label if alert.categories else "General"
 
-    # Si tenemos noticias globales, las usamos para evitar re-descargar todo
     noticias, terminos = procesar_rss_y_clasificar(
-        keyword, 
-        categoria, 
-        fuentes=rss_urls or None, 
+        keyword,
+        categoria,
+        fuentes=rss_urls or None,
         noticias_pre_cargadas=noticias_globales
     )
 
-    # Persistir noticias encontradas
     guardar_noticias(noticias)
 
-    # Solo creamos la notificación si realmente hemos encontrado noticias (Objetivo 3)
     if len(noticias) > 0:
         notification_id = next_id("notifications")
         notification = Notification(
@@ -940,7 +967,6 @@ def _run_rss_processing(alert_id: int, noticias_globales: Optional[List[dict]] =
         )
         notifications_store[notification_id] = notification
 
-        # Simulación de envío de notificación por email (Objetivo 3)
         print(f"--- NOTIFICACIÓN NEWSRADAR ---", flush=True)
         print(f"Alerta: {alert.name}", flush=True)
         print(f"Noticias detectadas: {len(noticias)}", flush=True)
@@ -960,10 +986,6 @@ def trigger_rss_processing(
     background_tasks: BackgroundTasks,
     _: UserInDB = Depends(get_current_user),
 ) -> dict:
-    """
-    Lanza el procesamiento RSS de una alerta en segundo plano.
-    Objetivo 1 y 3 del enunciado: monitorización y notificaciones.
-    """
     ensure_alert_for_user(user_id, alert_id)
     background_tasks.add_task(_run_rss_processing, alert_id)
     return {"message": "Procesamiento RSS iniciado en segundo plano", "alert_id": alert_id}
@@ -1138,7 +1160,6 @@ def create_information_source(
     source = InformationSource(id=source_id, **payload.model_dump())
     information_sources_store[source_id] = source
 
-    # Vincular automáticamente a un canal RSS para que el motor lo procese
     channel_id = next_id("rss_channels")
     default_cat_id = list(categories_store.keys())[0] if categories_store else 1
     rss_channels_store[channel_id] = RSSChannel(
@@ -1147,7 +1168,7 @@ def create_information_source(
         category_id=default_cat_id,
         information_source_id=source_id
     )
-    
+
     return source
 
 
@@ -1309,11 +1330,6 @@ def get_noticias(
     categoria: str = "",
     _: UserInDB = Depends(get_current_user),
 ) -> List[Noticia]:
-    """
-    Devuelve las noticias almacenadas.
-    - q: filtra por palabra en título o resumen (case-insensitive)
-    - categoria: filtra por categoría exacta (case-insensitive)
-    """
     resultado = list(noticias_store.values())
 
     if categoria:
