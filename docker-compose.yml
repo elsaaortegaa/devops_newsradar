@@ -17,6 +17,7 @@ services:
       - ES_HOST=http://elasticsearch:9200
       - SMTP_USER=elsitaaortegaa@gmail.com
       - SMTP_PASSWORD=zdrv jgjz qshz uhrm
+      - ANTHROPIC_API_KEY=sk-ant-
     volumes:
       - sqlite_data:/app/data # Volumen compartido para la DB
       - ./backend/app:/backend/app # Hot-reload para desarrollo

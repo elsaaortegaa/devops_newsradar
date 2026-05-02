@@ -100,7 +100,7 @@ FUENTES_DEFAULT: List[str] = [
     # Marca (Deporte) 21
     "https://e00-marca.uecdn.es/rss/portada.xml",
     "https://objetos.estaticos-marca.com/rss/futbol/alaves.xml",
-    "https://objetos.estaticos-marca.com/rss/futbol/athletic.xml,"
+    "https://objetos.estaticos-marca.com/rss/futbol/athletic.xml",
     "https://objetos.estaticos-marca.com/rss/futbol/atletico.xml",
     "https://objetos.estaticos-marca.com/rss/futbol/barcelona.xml",
     "https://objetos.estaticos-marca.com/rss/futbol/betis.xml",
@@ -215,40 +215,39 @@ def obtener_contenido_noticia(url: str, max_chars: int = 1000) -> str:
 # Generación de sinónimos / descriptores con IA (simulada)
 # ---------------------------------------------------------------------------
 
-# Mapa de contexto para expandir descriptores (Objetivo 1 del enunciado)
-_CONTEXTO_IA: dict = {
-    "vivienda": ["alquiler", "hipoteca", "pisos", "inmobiliaria", "euribor", "viviendas"],
-    "ia": ["inteligencia artificial", "algoritmo", "chatgpt", "tecnología", "openai", "llm"],
-    "españa": ["gobierno", "nacional", "madrid", "moncloa", "política", "sánchez"],
-    "economía": ["inflación", "pib", "bolsa", "empleo", "finanzas", "banco"],
-    "salud": ["sanidad", "hospital", "medicamento", "enfermedad", "vacuna", "médico"],
-    "deporte": ["fútbol", "baloncesto", "tenis", "liga", "copa", "olimpiadas"],
-    "tecnología": ["software", "hardware", "startup", "digital", "innovación", "ciberseguridad"],
-    "política": ["congreso", "senado", "elecciones", "partido", "gobierno", "ministro"],
-    "cultura": ["cine", "música", "arte", "teatro", "literatura", "festival"],
-    "medio ambiente": ["clima", "sostenibilidad", "energía", "renovable", "emisiones", "ecología"],
-}
-
-
-def obtener_sinonimos_ia(keyword: str) -> List[str]:
+def obtener_sinonimos_ia(keyword: str, category: Optional[str] = None) -> List[str]:
     """
-    Genera entre 3 y 10 sinónimos/descriptores para una palabra clave.
-    En producción se sustituiría por una llamada a la API de IA (Gemini, OpenAI, etc.).
+    Genera términos relacionados dinámicamente utilizando el motor léxico de Datamuse.
+    Utiliza el contexto de la categoría para asegurar que los términos pertenezcan al mismo ámbito.
     Retorna siempre la palabra original más sus sinónimos.
     """
     kw = keyword.lower().strip()
-    sinonimos = _CONTEXTO_IA.get(kw, [])
-
-    # Si no hay sinónimos directos, intentamos una coincidencia parcial
-    if not sinonimos:
-        for key, values in _CONTEXTO_IA.items():
-            if kw in key or key in kw:
-                sinonimos = values
-                break
-
-    # Garantizamos al menos la keyword original
-    resultado = [kw] + sinonimos
-    return resultado[:10]  # máximo 10 términos (enunciado: 3-10)
+    cat_ctx = category.lower().strip() if category else ""
+    
+    try:
+        # Intentamos obtener sinónimos (rel_syn) o términos relacionados (ml) 
+        # filtrando por temática (topics) para mantener el ámbito semántico
+        url = f"https://api.datamuse.com/words?ml={kw}&v=es&max=15"
+        if cat_ctx:
+            url += f"&topics={cat_ctx}"
+            
+        resp = requests.get(url, timeout=5)
+        if resp.ok:
+            data = resp.json()
+            # Limpiamos resultados: solo palabras, sin la original, máximo 9 sugerencias
+            sinonimos = []
+            for item in data:
+                word = item['word'].lower()
+                if word != kw and word not in sinonimos and len(word) > 2:
+                    sinonimos.append(word)
+                if len(sinonimos) >= 9: break
+                
+            return [kw] + sinonimos if sinonimos else [kw]
+    except Exception as exc:
+        print(f"[rss_engine] Error en generación dinámica por IA: {exc}")
+    
+    # Fallback básico si falla la conexión
+    return [kw]
 
 
 # ---------------------------------------------------------------------------
@@ -256,7 +255,7 @@ def obtener_sinonimos_ia(keyword: str) -> List[str]:
 # ---------------------------------------------------------------------------
 
 def procesar_rss_y_clasificar(
-    keyword: str,
+    keyword: str | List[str],
     categoria: str,
     fuentes: Optional[List[str]] = None,
     noticias_pre_cargadas: Optional[List[dict]] = None,
@@ -276,7 +275,10 @@ def procesar_rss_y_clasificar(
           - noticias   : lista de dicts con título, link, resumen y categoría
           - terminos_ia: lista de términos utilizados en la búsqueda
     """
-    terminos_ia = obtener_sinonimos_ia(keyword)
+    if isinstance(keyword, list):
+        terminos_ia = keyword
+    else:
+        terminos_ia = obtener_sinonimos_ia(keyword)
 
     if noticias_pre_cargadas is not None:
         encontradas = []

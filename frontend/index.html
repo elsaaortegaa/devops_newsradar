@@ -56,7 +56,7 @@
     <div id="modal-alerta" class="fixed inset-0 bg-black/60 z-[600] hidden flex items-center justify-center p-4">
         <div class="bg-white w-full max-w-md rounded-[32px] p-8 shadow-2xl">
             <h3 class="text-xl font-black mb-6 uppercase tracking-tighter">Nueva Alerta</h3>
-            <form onsubmit="event.preventDefault(); guardarAlerta()" class="space-y-4">
+            <form onsubmit="event.preventDefault(); abrirModalSinonimos()" class="space-y-4">
                 <input type="text" id="alert-name" name="name" placeholder="NOMBRE DE LA ALERTA" required class="w-full p-4 bg-slate-50 border rounded-2xl outline-none text-xs font-bold">
                 <input type="text" id="alert-keyword" name="keyword" placeholder="PALABRAS CLAVE (ej: IA, ROBÓTICA...)" required class="w-full p-4 bg-slate-50 border rounded-2xl outline-none text-xs font-bold">
                 <div class="grid grid-cols-2 gap-4">
@@ -78,9 +78,63 @@
                 </div>
                 <div class="flex gap-3 pt-4">
                     <button type="button" onclick="toggleModal('modal-alerta')" class="flex-1 text-[10px] font-black text-slate-400 uppercase">CANCELAR</button>
-                    <button type="submit" class="flex-1 p-4 bg-blue-600 text-white rounded-2xl text-[10px] font-black uppercase">GUARDAR ALERTA</button>
+                    <button type="submit" class="flex-1 p-4 bg-blue-600 text-white rounded-2xl text-[10px] font-black uppercase">SIGUIENTE →</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- Modal: Sinónimos y Fuentes RSS -->
+    <div id="modal-sinonimos" class="fixed inset-0 bg-black/70 z-[700] hidden flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-lg rounded-[32px] shadow-2xl overflow-hidden" style="max-height:92vh; display:flex; flex-direction:column;">
+
+            <div class="p-8 pb-4 flex-shrink-0">
+                <div class="flex items-center gap-3 mb-1">
+                    <div class="w-8 h-8 rounded-xl bg-blue-600 flex items-center justify-center flex-shrink-0">
+                        <i class="fa-solid fa-wand-magic-sparkles text-white text-xs"></i>
+                    </div>
+                    <h3 class="text-xl font-black uppercase tracking-tighter">Recomendaciones IA</h3>
+                </div>
+                <p class="text-[10px] text-slate-400 font-bold uppercase ml-11">Sinónimos para <span id="sin-keyword-label" class="text-blue-600"></span></p>
+            </div>
+
+            <div class="overflow-y-auto flex-1 px-8 pb-4">
+
+                <div class="mb-6">
+                    <p class="text-[10px] font-black text-slate-500 uppercase mb-3">Selecciona los sinónimos que quieras incluir:</p>
+
+                    <div id="sin-loading" class="flex items-center gap-3 py-6">
+                        <div class="w-5 h-5 rounded-full border-2 border-blue-600 border-t-transparent animate-spin flex-shrink-0"></div>
+                        <span class="text-xs font-bold text-slate-400 uppercase">Generando sinónimos...</span>
+                    </div>
+                    <div id="sin-error" class="hidden py-4 text-center text-xs font-bold text-red-400 uppercase">
+                        No se pudieron generar sinónimos. Puedes continuar sin ellos.
+                    </div>
+                    <div id="sin-chips" class="hidden flex-wrap gap-2" style="display:none;"></div>
+                </div>
+
+                <!-- RSS Sources section -->
+                <div>
+                    <p class="text-[10px] font-black text-slate-500 uppercase mb-3">Selecciona las fuentes RSS a monitorizar:</p>
+
+                    <div id="fuentes-loading" class="flex items-center gap-3 py-4">
+                        <div class="w-4 h-4 rounded-full border-2 border-slate-300 border-t-transparent animate-spin flex-shrink-0"></div>
+                        <span class="text-xs font-bold text-slate-400 uppercase">Cargando fuentes...</span>
+                    </div>
+                    <div id="fuentes-error" class="hidden py-4 text-center text-xs font-bold text-red-400 uppercase">
+                        No se pudieron cargar las fuentes.
+                    </div>
+                    <div id="fuentes-list" class="hidden space-y-2" style="display:none;"></div>
+                    <div id="fuentes-empty" class="hidden py-4 text-center text-xs font-bold text-slate-400 uppercase" style="display:none;">
+                        No hay fuentes RSS configuradas.
+                    </div>
+                </div>
+            </div>
+
+            <div class="p-8 pt-4 border-t border-slate-100 flex-shrink-0 flex gap-3">
+                <button type="button" onclick="volverAlModalAlerta()" class="flex-1 text-[10px] font-black text-slate-400 uppercase py-3">← ATRÁS</button>
+                <button type="button" onclick="confirmarYGuardarAlerta()" class="flex-1 p-4 bg-blue-600 text-white rounded-2xl text-[10px] font-black uppercase">GUARDAR ALERTA</button>
+            </div>
         </div>
     </div>
 

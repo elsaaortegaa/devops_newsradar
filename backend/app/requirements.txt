@@ -23,3 +23,6 @@ requests==2.32.3
 # ── CORS (incluido en starlette, explícito para claridad) ────────────────────
 # python-multipart es necesario si se usan form-data en el futuro
 python-multipart==0.0.20
+
+# ── Anthropic SDK (para generación de sinónimos IA) ──────────────────────────
+anthropic==0.49.0

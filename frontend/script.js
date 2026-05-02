@@ -352,25 +352,196 @@ async function cargarAlertas() {
     }
 }
 
-async function guardarAlerta() {
-    const userId = localStorage.getItem("user_id");
-    const nombre = document.getElementById("alert-name").value;
+// Estado compartido entre los dos pasos del modal
+const _alertaDraft = { sinonimosSeleccionados: [], fuentesSeleccionadas: [] };
+
+/* abre el modal de sinónimos y lanza la generación */
+async function abrirModalSinonimos() {
+    const nombre  = document.getElementById("alert-name").value.trim();
     const keyword = document.getElementById("alert-keyword").value.trim();
     const categoria = document.getElementById("alert-category").value;
-    const frecuencia = document.getElementById("alert-frequency").value;
-
     if (!nombre || !keyword) {
         alert("Completa el nombre y las palabras clave");
         return;
     }
 
+    // Resetea el estado
+    _alertaDraft.sinonimosSeleccionados = [];
+    _alertaDraft.fuentesSeleccionadas   = [];
+
+    // Actualiza el label de la keyword
+    const labelEl = document.getElementById("sin-keyword-label");
+    if (labelEl) labelEl.textContent = keyword;
+
+    toggleModal('modal-alerta');
+    toggleModal('modal-sinonimos');
+    _generarSinonimos(keyword, categoria);
+    _cargarFuentesEnModal();
+}
+
+/** Vuelve al modal de alerta desde el de sinónimos */
+function volverAlModalAlerta() {
+    toggleModal('modal-sinonimos');
+    toggleModal('modal-alerta');
+}
+
+/** Genera sinónimos via Anthropic API y los muestra como chips seleccionables */
+async function _generarSinonimos(keyword, category) {
+    const loadingEl = document.getElementById("sin-loading");
+    const errorEl   = document.getElementById("sin-error");
+    const chipsEl   = document.getElementById("sin-chips");
+
+    // Reset UI
+    loadingEl.classList.remove("hidden");
+    errorEl.classList.add("hidden");
+    chipsEl.style.display = "none";
+    chipsEl.innerHTML = "";
+
+    try {
+        const response = await fetch(`${API_URL}/sinonimos`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+            body: JSON.stringify({ keyword, category })
+        });
+
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        const sinonimos = data.sinonimos || [];
+
+        loadingEl.classList.add("hidden");
+
+        if (sinonimos.length === 0) throw new Error("sin resultados");
+
+        chipsEl.style.display = "flex";
+        sinonimos.forEach(sin => {
+            const chip = document.createElement("button");
+            chip.type = "button";
+            chip.textContent = sin;
+            chip.dataset.sin = sin;
+            chip.className = [
+                "sin-chip px-3 py-2 rounded-xl border-2 border-slate-200",
+                "text-[10px] font-black uppercase transition-all duration-150",
+                "hover:border-blue-400 hover:text-blue-600"
+            ].join(" ");
+            chip.addEventListener("click", () => _toggleSinonimo(chip, sin));
+            chipsEl.appendChild(chip);
+        });
+
+    } catch (e) {
+        console.error("Error generando sinónimos:", e);
+        loadingEl.classList.add("hidden");
+        errorEl.classList.remove("hidden");
+    }
+}
+
+/** Activa/desactiva un chip de sinónimo */
+function _toggleSinonimo(chip, sin) {
+    const idx = _alertaDraft.sinonimosSeleccionados.indexOf(sin);
+    if (idx === -1) {
+        _alertaDraft.sinonimosSeleccionados.push(sin);
+        chip.classList.remove("border-slate-200", "text-slate-700");
+        chip.classList.add("border-blue-600", "bg-blue-600", "text-white");
+    } else {
+        _alertaDraft.sinonimosSeleccionados.splice(idx, 1);
+        chip.classList.remove("border-blue-600", "bg-blue-600", "text-white");
+        chip.classList.add("border-slate-200", "text-slate-700");
+    }
+}
+
+/** Carga las fuentes RSS disponibles y las muestra como checkboxes */
+async function _cargarFuentesEnModal() {
+    const loadEl  = document.getElementById("fuentes-loading");
+    const errEl   = document.getElementById("fuentes-error");
+    const listEl  = document.getElementById("fuentes-list");
+    const emptyEl = document.getElementById("fuentes-empty");
+
+    loadEl.classList.remove("hidden");
+    errEl.classList.add("hidden");
+    listEl.style.display  = "none";
+    emptyEl.style.display = "none";
+    listEl.innerHTML = "";
+
+    try {
+        const res  = await fetch(`${API_URL}/information-sources`, { headers: getAuthHeaders() });
+        if (!res.ok) throw new Error("error");
+        const data = await res.json();
+        const lista = data || [];
+
+        loadEl.classList.add("hidden");
+
+        if (lista.length === 0) {
+            emptyEl.style.display = "block";
+            return;
+        }
+
+        listEl.style.display = "block";
+        lista.forEach((fuente, i) => {
+            const id  = `fuente-check-${i}`;
+            const url = fuente.url || fuente.name || "";
+            const nombre = fuente.name || url;
+
+            const row = document.createElement("label");
+            row.htmlFor = id;
+            row.className = [
+                "fuente-row flex items-start gap-3 p-3 rounded-2xl border-2 border-slate-100",
+                "cursor-pointer transition-all duration-150 hover:border-blue-200 hover:bg-blue-50"
+            ].join(" ");
+
+            const cb = document.createElement("input");
+            cb.type = "checkbox";
+            cb.id   = id;
+            cb.className = "mt-0.5 accent-blue-600 w-4 h-4 flex-shrink-0";
+            cb.addEventListener("change", () => {
+                if (cb.checked) {
+                    _alertaDraft.fuentesSeleccionadas.push(fuente);
+                    row.classList.add("border-blue-400", "bg-blue-50");
+                } else {
+                    _alertaDraft.fuentesSeleccionadas = _alertaDraft.fuentesSeleccionadas.filter(f => f !== fuente);
+                    row.classList.remove("border-blue-400", "bg-blue-50");
+                }
+            });
+
+            const info = document.createElement("div");
+            info.className = "min-w-0";
+            info.innerHTML = `
+                <p class="text-[10px] font-black uppercase text-slate-700 truncate">${nombre}</p>
+                <p class="text-[9px] text-slate-400 truncate">${url}</p>
+            `;
+
+            row.appendChild(cb);
+            row.appendChild(info);
+            listEl.appendChild(row);
+        });
+
+    } catch (e) {
+        console.error("Error cargando fuentes en modal:", e);
+        loadEl.classList.add("hidden");
+        errEl.classList.remove("hidden");
+    }
+}
+
+/** Confirma selecciones y guarda la alerta definitivamente */
+async function confirmarYGuardarAlerta() {
+    const userId   = localStorage.getItem("user_id");
+    const nombre   = document.getElementById("alert-name").value.trim();
+    const keyword  = document.getElementById("alert-keyword").value.trim();
+    const categoria = document.getElementById("alert-category").value;
+    const frecuencia = document.getElementById("alert-frequency").value;
+
+    const descriptors = [keyword, ..._alertaDraft.sinonimosSeleccionados].filter(Boolean);
     const cron = frecuencia === 'DIARIA' ? '0 0 * * *' : '0 0 * * 0';
+
     const payload = {
         name: nombre,
-        descriptors: [keyword],
+        descriptors: descriptors,
         categories: [{ code: categoria, label: categoria }],
+        information_sources_ids: _alertaDraft.fuentesSeleccionadas.map(f => String(f.id)),
         cron_expression: cron
     };
+
+    // Botón de guardar: estado cargando
+    const saveBtn = document.querySelector("#modal-sinonimos button[onclick='confirmarYGuardarAlerta()']");
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "GUARDANDO..."; }
 
     try {
         const res = await fetch(`${API_URL}/users/${userId}/alerts`, {
@@ -381,25 +552,37 @@ async function guardarAlerta() {
 
         if (res.ok) {
             const newAlert = await res.json();
-            // Trigger inmediato del procesamiento en el backend para leer noticias
+
+            // Trigger de procesamiento inmediato
             await fetch(`${API_URL}/users/${userId}/alerts/${newAlert.id}/process`, {
                 method: "POST",
                 headers: getAuthHeaders()
-            });
+            }).catch(() => {});
 
-            toggleModal('modal-alerta');
+            // Cierra ambos modales y limpia
+            toggleModal('modal-sinonimos');
+            document.getElementById("alert-name").value    = "";
+            document.getElementById("alert-keyword").value = "";
+            _alertaDraft.sinonimosSeleccionados = [];
+            _alertaDraft.fuentesSeleccionadas   = [];
+
             cargarAlertas();
             actualizarStats();
-            document.getElementById("alert-name").value = "";
-            document.getElementById("alert-keyword").value = "";
         } else {
             const data = await res.json();
             alert(data.detail || "La alerta ya existe o los datos son inválidos");
         }
-    } catch (e) { 
+    } catch (e) {
         console.error("Error al guardar alerta", e);
         alert("Error de conexión");
+    } finally {
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = "GUARDAR ALERTA"; }
     }
+}
+
+// Mantiene la función original por compatibilidad con cualquier llamada directa
+async function guardarAlerta() {
+    await abrirModalSinonimos();
 }
 
 async function eliminarAlerta(id) {

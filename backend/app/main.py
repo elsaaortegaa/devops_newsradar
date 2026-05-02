@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import os
 import secrets
 import smtplib
@@ -19,9 +20,9 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, EmailStr, Field, HttpUrl
 
 try:
-    from app.rss_engine import FUENTES_DEFAULT, procesar_todas_las_fuentes_general, procesar_rss_y_clasificar
+    from app.rss_engine import FUENTES_DEFAULT, procesar_todas_las_fuentes_general, procesar_rss_y_clasificar, obtener_sinonimos_ia
 except ImportError:
-    from rss_engine import FUENTES_DEFAULT, procesar_todas_las_fuentes_general, procesar_rss_y_clasificar
+    from rss_engine import FUENTES_DEFAULT, procesar_todas_las_fuentes_general, procesar_rss_y_clasificar, obtener_sinonimos_ia
 
 app = FastAPI(
     title="NewsRadar API",
@@ -528,7 +529,8 @@ async def periodic_news_update():
         try:
             print(f"[{datetime.now().strftime('%H:%M:%S')}] Backend: Iniciando lectura global de RSS...", flush=True)
             urls_actuales = [str(src.url) for src in information_sources_store.values()]
-            noticias = procesar_todas_las_fuentes_general(urls_actuales)
+            #noticias = procesar_todas_las_fuentes_general(urls_actuales)
+            noticias = await asyncio.to_thread(procesar_todas_las_fuentes_general, urls_actuales)
             nuevas = guardar_noticias(noticias)
             print(f"Backend: Procesadas {len(noticias)} noticias globales ({nuevas} nuevas).", flush=True)
 
@@ -554,7 +556,8 @@ async def periodic_news_update():
                 stats_store[stats_id] = current_stats
 
             for alert_id in list(alerts_store.keys()):
-                _run_rss_processing(alert_id, noticias_globales=noticias)
+                #_run_rss_processing(alert_id, noticias_globales=noticias)
+                await asyncio.to_thread(_run_rss_processing, alert_id, noticias_globales=noticias)
         except Exception as e:
             print(f"[Background Task Error]: {e}", flush=True)
 
@@ -942,13 +945,21 @@ def _run_rss_processing(alert_id: int, noticias_globales: Optional[List[dict]] =
 
     print(f"   [Alertas] Comprobando coincidencias para: '{alert.name}'...", flush=True)
 
-    rss_urls = [str(ch.url) for ch in rss_channels_store.values()]
+    if alert.information_sources_ids:
+        # Filtramos los canales RSS para usar solo los de las fuentes seleccionadas por el usuario
+        ids_set = set(map(str, alert.information_sources_ids))
+        rss_urls = [
+            str(ch.url) for ch in rss_channels_store.values() 
+            if str(ch.information_source_id) in ids_set
+        ]
+    else:
+        rss_urls = [str(ch.url) for ch in rss_channels_store.values()]
 
-    keyword = alert.descriptors[0] if alert.descriptors else alert.name
+    descriptors = alert.descriptors if alert.descriptors else [alert.name]
     categoria = alert.categories[0].label if alert.categories else "General"
 
     noticias, terminos = procesar_rss_y_clasificar(
-        keyword,
+        descriptors,
         categoria,
         fuentes=rss_urls or None,
         noticias_pre_cargadas=noticias_globales
@@ -1392,3 +1403,80 @@ def delete_stats(stats_id: int, _: UserInDB = Depends(get_current_user)) -> None
     if stats_id not in stats_store:
         raise HTTPException(status_code=404, detail="Stats no encontrados")
     stats_store.pop(stats_id, None)
+
+# ---------------------------------------------------------------------------
+# SINÓNIMOS IA  –  Proxy hacia Anthropic para evitar CORS en el frontend
+# ---------------------------------------------------------------------------
+
+class SinonymosRequest(BaseModel):
+    keyword: str = Field(..., min_length=1, max_length=200)
+    category: Optional[str] = None
+
+
+class SinonymosResponse(BaseModel):
+    sinonimos: List[str]
+
+
+@app.post(
+    f"{API_PREFIX}/sinonimos",
+    response_model=SinonymosResponse,
+    tags=["ia"],
+    summary="Genera sinónimos/términos relacionados con una palabra clave usando IA",
+)
+def generar_sinonimos(
+    payload: SinonymosRequest,
+    _: UserInDB = Depends(get_current_user),
+) -> SinonymosResponse:
+    """
+    Llama a la API de Anthropic (claude-sonnet) para obtener 8 sinónimos
+    o términos relacionados con la palabra clave indicada.
+
+    Requiere que la variable de entorno ANTHROPIC_API_KEY esté definida.
+    Si no está disponible, devuelve una lista vacía sin error.
+    """
+    api_key = os.environ.get("ANTHROPIC_API_KEY", "")
+    category_context = payload.category or "General"
+    sinonimos = []
+
+    # Solo intentamos llamar a la IA si la clave parece válida
+    if api_key and len(api_key) > 15 and not api_key.startswith("sk-ant-"):
+        prompt = (
+            f'Actúa como un experto en clasificación de noticias. Genera exactamente 8 descriptores o sinónimos '
+            f'para la palabra clave "{payload.keyword}" que pertenezcan estrictamente al ámbito semántico de "{category_context}". '
+            'Responde ÚNICAMENTE con un JSON válido con esta estructura exacta, sin texto adicional ni comillas de bloque: '
+            '{"sinonimos": ["término1","término2","término3","término4","término5","término6","término7","término8"]}'
+        )
+
+        try:
+            resp = requests.post(
+            "https://api.anthropic.com/v1/messages",
+            headers={
+                "x-api-key": api_key,
+                "anthropic-version": "2023-06-01",
+                "content-type": "application/json",
+            },
+            json={
+                "model": "claude-3-5-sonnet-20240620",
+                "max_tokens": 300,
+                "messages": [{"role": "user", "content": prompt}],
+            },
+            timeout=15,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            raw_text = "".join(
+                block.get("text", "") for block in data.get("content", []) if block.get("type") == "text"
+            ).strip()
+            parsed = json.loads(raw_text)
+            sinonimos = parsed.get("sinonimos", [])
+    
+        except Exception as exc:
+            print(f"[sinonimos] Error al llamar a Anthropic: {exc}")
+
+    # Si la IA principal (LLM) falla o no está configurada, usamos el motor dinámico Datamuse
+    if not sinonimos:
+        # obtener_sinonimos_ia ya no usa listas, ahora consulta un motor léxico online
+        resultado_dinamico = obtener_sinonimos_ia(payload.keyword, category=category_context)
+        sinonimos = [s for s in resultado_dinamico if s.lower() != payload.keyword.lower()]
+
+    return SinonymosResponse(sinonimos=[str(s) for s in sinonimos[:8]])
