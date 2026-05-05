@@ -1295,5 +1295,325 @@ async function cargarCategoriasDinamicas() {
 
     } catch (e) {
         console.error("Error cargando categorías dinámicas", e);
+    
+}
+applyTranslations();
+}
+
+//Cambiar idioma
+
+function setLanguage(lang) {
+    localStorage.setItem("lang", lang);
+    currentLang = lang;
+    applyTranslations();
+    actualizarFecha();
+    cargarCategoriasDinamicas();
+    cargarNubePalabras();
+}
+
+
+
+let currentLang = localStorage.getItem("lang") || "es";
+
+const translations = {
+    es: {
+        dashboard: "DASHBOARD",
+
+        resumen: "RESUMEN",
+        wordcloud: "Nube de palabras",
+        //Login
+        bienvenido: "BIENVENIDO",
+        usuario: "USUARIO",
+        contrasena: "CONTRASEÑA",
+        entrar: "ENTRAR",
+        no_cuenta: "¿No tienes cuenta? Regístrate",
+        ya_cuenta: "¿Ya tienes cuenta? Inicia sesión",
+        registro: "REGISTRO",
+        usuario_id: "USUARIO (ID)",
+        crear_cuenta: "CREAR CUENTA",
+        recuperar_acceso: "RECUPERAR ACCESO",
+        reset_texto_mail: "Introduce tu email y te enviaremos un código de recuperación",
+        send_code: "Enviar código",
+        tagline: "MONITORIZACIÓN INTELIGENTE",
+
+
+        //Alertas
+        alerts: "ALERTAS",
+        crear_alerta: "+ Crear alerta",
+        new_alert: "Nueva alerta",
+        alert_name: "Nombre de la alerta",
+        keywords: "Palabras clave (ej: IA, ROBÓTICA...)",
+        cancel: "Cancelar",
+        save_alert: "Guardar alerta",
+
+        //Fuentes
+        fuentes: "FUENTES Y RSS",
+        add_source: "Añadir fuente",
+        rss_channel: "CANAL RSS",
+        category: "CATEGORÍA",
+        active: "ACTIVO",
+
+        //Notificaciones
+        notificaciones: "NOTIFICACIONES",
+        mark_read: "Marcar todas como leídas",
+        //Noticias
+        noticias: "NOTICIAS",
+        search_news: "Buscar por palabra clave...",
+        all_categories: "Todas las categorías",
+        buscar: "Buscar",
+        read_source: "Leer fuente →",
+        result: "resultado",
+        results: "resultados",
+        //Perfil
+        profile: "PERFIL",
+        config: "Configuración de cuenta",
+        nombre: "Nombre",
+        apellidos: "Apellidos",
+        organizacion: "Organización",
+        email: "Email",
+        update: "Actualizar datos",
+        change_password: "Cambiar contraseña",
+        delete_account: "Eliminar cuenta",
+        role_assigned: "Rol asignado:",
+        current_password: "Contraseña actual",
+        new_password: "Nueva contraseña",
+        forgot_password: "Olvidé mi contraseña",
+
+        //Otros
+        logout: "Cerrar Sesión",
+        status: "Estado:",
+        online: "ONLINE",
+        view_profile: "Ver perfil",
+
+        search: "BUSCAR NOTICIAS...",
+
+        stat_fuentes: "Fuentes",
+        stat_noticias: "Noticias",
+        stat_alertas: "Alertas",
+        stat_categorias: "Categorías",
+
+        grafico: "Extracción de noticias por día",
+        distribucion: "Distribución por categoría",
+        no_alertas: "No hay alertas configuradas",
+        no_notificaciones: "No hay notificaciones",
+        buscando: "Buscando...",
+        sin_resultados: "Sin resultados para esta búsqueda",
+        error_conexion: "Error al conectar con el servidor",
+        sin_titulo: "Sin título",
+        impact_detected: "Impacto detectado",
+        categorias: {
+            "SALUD": "SALUD",
+            "EDUCACIÓN": "EDUCACIÓN",
+            "POLÍTICA": "POLÍTICA",
+            "SOCIEDAD": "SOCIEDAD",
+            "DEPORTE": "DEPORTE",
+            "CIENCIA Y TECNOLOGÍA": "CIENCIA Y TECNOLOGÍA",
+            "ECONOMÍA, NEGOCIOS Y FINANZAS": "ECONOMÍA, NEGOCIOS Y FINANZAS",
+            "MEDIOAMBIENTE": "MEDIOAMBIENTE",
+            "CRIMEN, LEY Y JUSTICIA": "CRIMEN, LEY Y JUSTICIA",
+            "CONFLICTO, GUERRA Y PAZ": "CONFLICTO, GUERRA Y PAZ",
+            "ARTES, CULTURA, ENTRETENIMIENTO Y MEDIOS": "ARTES, CULTURA, ENTRETENIMIENTO Y MEDIOS",
+            "INTERÉS HUMANO": "INTERÉS HUMANO",
+            "TRABAJO": "TRABAJO",
+            "ESTILO DE VIDA Y OCIO": "ESTILO DE VIDA Y OCIO",
+            "RELIGIÓN Y CREENCIAS": "RELIGIÓN Y CREENCIAS",
+            "CLIMA Y TIEMPO": "CLIMA Y TIEMPO",
+            "CATÁSTROFES Y ACCIDENTES": "CATÁSTROFES Y ACCIDENTES"
+        }
+    },
+    en: {
+        dashboard: "DASHBOARD",
+
+        resumen: "SUMMARY",
+        wordcloud: "Word cloud",
+        //Login
+        bienvenido: "WELCOME",
+        usuario: "USERNAME",
+        contrasena: "PASSWORD",
+        entrar: "LOGIN",
+        no_cuenta: "Don't have an account? Sign up",
+        ya_cuenta: "Already have an account? Login",
+        registro: "REGISTER",
+        usuario_id: "USER (ID)",
+        crear_cuenta: "CREATE ACCOUNT",
+        recuperar_acceso: "RECOVER ACCESS",
+        reset_texto_mail: "Enter your email and we will send you a recovery code",
+        send_code: "Send code",
+        tagline: "INTELLIGENT MONITORING",
+        //Alertas
+        alerts: "ALERTS",
+        crear_alerta: "+ Create alert",
+        new_alert: "New alert",
+        alert_name: "Alert name",
+        keywords: "Keywords (ej: IA, ROBOTICS...)",
+        cancel: "Cancel",
+        save_alert: "Save alert",
+
+        fuentes: "SOURCES & RSS",
+        add_source: "Add source",
+        rss_channel: "RSS FEED",
+        category: "CATEGORY",
+        active: "ACTIVE",
+
+        notificaciones: "NOTIFICATIONS",
+        mark_read: "Mark all as read",
+
+        noticias: "NEWS",
+        search_news: "Search by keyword...",
+        all_categories: "All categories",
+        buscar: "Search",
+        read_source: "Read source →",
+        result: "result",
+        results: "results",
+
+        profile: "PROFILE",
+        config: "Account Settings",
+        nombre: "Name",
+        apellidos: "Surname",
+        organizacion: "Organization",
+        email: "Email",
+        update: "Update data",
+        change_password: "Change password",
+        delete_account: "Delete account",
+        role_assigned: "Assigned role:",
+        current_password: "Current password",
+        new_password: "New password",
+        forgot_password: "Forgot password",
+
+        logout: "Logout",
+        status: "Status:",
+        online: "ONLINE",
+        view_profile: "View profile",
+        search: "SEARCH NEWS...",
+
+        stat_fuentes: "Sources",
+        stat_noticias: "News",
+        stat_alertas: "Alerts",
+        stat_categorias: "Categories",
+
+        grafico: "News extraction per day",
+        distribucion: "Category distribution",
+        no_alertas: "No alerts configured",
+        no_notificaciones: "No notifications",
+        buscando: "Searching...", //Alertas
+        sin_resultados: "No results found",
+        error_conexion: "Error connecting to server",
+        sin_titulo: "No title",
+        impact_detected: "Impact detected",
+        categorias: {
+            "SALUD": "HEALTH",
+            "EDUCACIÓN": "EDUCATION",
+            "POLÍTICA": "POLITICS",
+            "SOCIEDAD": "SOCIETY",
+            "DEPORTE": "SPORT",
+            "CIENCIA Y TECNOLOGÍA": "SCIENCE & TECHNOLOGY",
+            "ECONOMÍA, NEGOCIOS Y FINANZAS": "ECONOMY, BUSINESS & FINANCE",
+            "MEDIOAMBIENTE": "ENVIRONMENT",
+            "CRIMEN, LEY Y JUSTICIA": "CRIME, LAW & JUSTICE",
+            "CONFLICTO, GUERRA Y PAZ": "CONFLICT, WAR & PEACE",
+            "ARTES, CULTURA, ENTRETENIMIENTO Y MEDIOS": "ARTS, CULTURE & MEDIA",
+            "INTERÉS HUMANO": "HUMAN INTEREST",
+            "TRABAJO": "LABOR",
+            "ESTILO DE VIDA Y OCIO": "LIFESTYLE",
+            "RELIGIÓN Y CREENCIAS": "RELIGION & BELIEFS",
+            "CLIMA Y TIEMPO": "WEATHER",
+            "CATÁSTROFES Y ACCIDENTES": "DISASTERS & ACCIDENTS"
+        }
+    }
+};
+
+function applyTranslations() {
+    const t = translations[currentLang];
+
+    // NAVBAR
+    document.getElementById("btn-dashboard").innerHTML =
+        `<i class="fa-solid fa-table-columns mr-3 w-5"></i> ${t.dashboard}`;
+
+    document.getElementById("btn-resumen").innerHTML =
+        `<i class="fa-solid fa-cloud mr-3 w-5"></i> ${t.resumen}`;
+
+    document.getElementById("btn-alertas").innerHTML =
+        `<i class="fa-solid fa-bell mr-3 w-5"></i> ${t.alerts}`;
+
+    document.getElementById("btn-fuentes").innerHTML =
+        `<i class="fa-solid fa-rss mr-3 w-5"></i> ${t.fuentes}`;
+
+    document.getElementById("btn-notificaciones").innerHTML =
+        `<i class="fa-solid fa-envelope mr-3 w-5"></i> ${t.notificaciones}`;
+
+    document.getElementById("btn-noticias").innerHTML =
+        `<i class="fa-solid fa-newspaper mr-3 w-5"></i> ${t.noticias}`;
+
+    document.getElementById("btn-perfil").innerHTML =
+        `<i class="fa-solid fa-user mr-3 w-5"></i> ${t.profile}`;
+
+    // PLACEHOLDERS
+    document.querySelectorAll("[data-i18n-placeholder]").forEach(el => {
+        const key = el.getAttribute("data-i18n-placeholder");
+        if (t[key]) el.placeholder = t[key];
+    });
+    
+
+    // SEARCH
+
+    const search = document.getElementById("header-search");
+    if (search) search.placeholder = t.search;
+
+
+    // LOGOUT
+    const logoutBtn = document.getElementById("btn-logout");
+    if (logoutBtn) logoutBtn.innerHTML =
+        `<i class="fa-solid fa-right-from-bracket mr-3 w-5"></i> ${t.logout}`;
+
+    // STATS (cards)
+
+    const statLabels = document.querySelectorAll("#view-dashboard p");
+    if (statLabels.length >= 4) {
+        statLabels[0].innerText = t.stat_fuentes;
+        statLabels[1].innerText = t.stat_noticias;
+        statLabels[2].innerText = t.stat_alertas;
+        statLabels[3].innerText = t.stat_categorias;
+    }
+
+    // TITULOS GRAFICOS
+
+    const titles = document.querySelectorAll("#view-dashboard h4");
+    if (titles.length >= 2) {
+        titles[0].innerText = t.grafico;
+        titles[1].innerText = t.distribucion;
+    }
+
+    // data-i18n (AUTOMÁTICO)
+
+    document.querySelectorAll("[data-i18n]").forEach(el => {
+        const key = el.getAttribute("data-i18n");
+
+        if (t[key]) {
+            el.innerText = t[key];
+        }
+    });
+    const resumenView = document.getElementById("view-resumen");
+    if (resumenView && !resumenView.classList.contains("hidden")) {
+        fetch(`${API_URL}/stats`, { headers: getAuthHeaders() })
+            .then(r => r.json())
+            .then(data => {
+                const metrics = ((data && data[0]?.metrics) || [])
+                    .filter(m => !m.name.startsWith("DAY_"));
+                actualizarCuadradosResumen(metrics);
+            })
+            .catch(() => {});
+    }
+}
+
+//Cambiar idioma a la fecha
+function actualizarFecha() {
+    const d = new Date();
+    const options = { day: 'numeric', month: 'long', year: 'numeric' };
+
+    const locale = currentLang === "en" ? "en-US" : "es-ES";
+
+    const el = document.getElementById("display-fecha");
+    if (el) {
+        el.innerText = d.toLocaleDateString(locale, options).toUpperCase();
     }
 }
