@@ -537,10 +537,10 @@ async def periodic_news_update():
             stats_id = 1
             current_stats = stats_store.get(stats_id)
             if current_stats:
-                cat_counts = {m.name: 0.0 for m in current_stats.metrics if not m.name.startswith("DAY_")}
+                cat_counts = {sin_tildes(m.name).upper(): 0.0 for m in current_stats.metrics if not m.name.startswith("DAY_")}
 
                 for noticia in noticias:
-                    cat_name = noticia.get("categoria", "SOCIEDAD").upper()
+                    cat_name = sin_tildes(str(noticia.get("categoria") or "SOCIEDAD")).upper()
                     if cat_name in cat_counts:
                         cat_counts[cat_name] += 1.0
 
@@ -549,9 +549,9 @@ async def periodic_news_update():
                 for m in current_stats.metrics:
                     if m.name.startswith("DAY_"):
                         if m.name == today_key:
-                            m.value = float(len(noticias))
+                            m.value += float(nuevas)
                     else:
-                        m.value = cat_counts.get(m.name, 0.0)
+                        m.value = cat_counts.get(sin_tildes(m.name).upper(), 0.0)
 
                 stats_store[stats_id] = current_stats
 

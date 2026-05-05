@@ -1056,14 +1056,11 @@ async function initCharts(metrics) {
     if (!ctx1 || !container2) return;
 
     try {
-        const categoryMetrics = metrics.filter(m => !m.name.startsWith("DAY_"));
+        const categoryMetrics = metrics
+            .filter(m => !m.name.startsWith("DAY_") && parseFloat(m.value) > 0)
+            .sort((a, b) => b.value - a.value);
+
         const totalValue = categoryMetrics.reduce((acc, curr) => acc + (parseFloat(curr.value) || 0), 0) || 1;
-        
-        const catLabels = categoryMetrics.map(item => {
-            const porcentaje = Math.round((parseFloat(item.value) / totalValue) * 100);
-            return `${item.name.replace("_", " ").toUpperCase()} (${porcentaje}%)`;
-        });
-        const catData = categoryMetrics.map(item => item.value);
 
         const colores = [
             '#2563eb', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', 
@@ -1100,16 +1097,26 @@ async function initCharts(metrics) {
 
         d3.select("#d3-chart-container").selectAll("*").remove();
 
+        if (categoryMetrics.length === 0) {
+            container2.innerHTML = `
+                <div class="flex flex-col items-center justify-center h-full space-y-2 opacity-40">
+                    <i class="fa-solid fa-chart-pie text-4xl text-slate-300"></i>
+                    <p class="text-[10px] font-black uppercase text-slate-400">Sin noticias clasificadas</p>
+                </div>`;
+            return;
+        }
+
         const width = container2.offsetWidth;
         const height = 250;
-        const radius = Math.min(width, height) / 2 - 10;
+        const radius = Math.min(width, height) / 2 - 20;
 
         const svg = d3.select("#d3-chart-container")
             .append("svg")
             .attr("width", width)
             .attr("height", height)
             .append("g")
-            .attr("transform", `translate(${width * 0.35},${height / 2})`);
+            // Desplazamos un poco a la izquierda para dejar sitio a la leyenda
+            .attr("transform", `translate(${width * 0.4},${height / 2})`);
 
         const pie = d3.pie()
             .value(d => parseFloat(d.value) || 0)
@@ -1139,7 +1146,7 @@ async function initCharts(metrics) {
             .data(categoryMetrics)
             .enter()
             .append("g")
-            .attr("transform", (d, i) => `translate(${radius + 20}, ${-radius + 20 + i * 20})`);
+            .attr("transform", (d, i) => `translate(${radius + 30}, ${-radius + 30 + i * 20})`);
 
         legend.append("rect")
             .attr("width", 10)
@@ -1150,7 +1157,10 @@ async function initCharts(metrics) {
         legend.append("text")
             .attr("x", 18)
             .attr("y", 10)
-            .text(d => `${d.name} (${d.value})`)
+            .text(d => {
+                const pct = Math.round((d.value / totalValue) * 100);
+                return `${d.name.toUpperCase()} (${pct}%)`;
+            })
             .attr("class", "text-[10px] font-bold fill-slate-500");
     } catch (e) {
         console.error("Error al inicializar gráficos con datos reales:", e);
