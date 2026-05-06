@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import json
 import os
+import requests
 import secrets
 import smtplib
 import unicodedata
@@ -292,6 +293,8 @@ noticias_links_vistos: set = set()
 active_tokens: Dict[str, int] = {}
 # token -> {user_id: int, expires_at: datetime}
 password_reset_tokens: Dict[str, dict] = {}
+# token -> {user_id: int, expires_at: datetime}  (caducidad 24h, según enunciado sección 3.1)
+verification_tokens: Dict[str, dict] = {}
 
 counters = {
     "roles": 1,
@@ -600,7 +603,7 @@ def login(payload: LoginRequest) -> TokenResponse:
 
 
 @app.post(f"{API_PREFIX}/auth/register", response_model=User, tags=["auth"])
-def register(payload: UserCreate) -> User:
+def register(payload: UserCreate, background_tasks: BackgroundTasks) -> User:
     if any(user.email == payload.email for user in users_store.values()):
         raise HTTPException(status_code=409, detail="El email ya está registrado")
 
@@ -612,6 +615,15 @@ def register(payload: UserCreate) -> User:
     user_id = next_id("users")
     user_db = UserInDB(id=user_id, **data)
     users_store[user_id] = user_db
+
+    # Enviar correo de verificación (enunciado sección 3.1 – caducidad 24h)
+    verification_token = secrets.token_urlsafe(32)
+    verification_tokens[verification_token] = {
+        "user_id": user_id,
+        "expires_at": datetime.now(timezone.utc) + timedelta(hours=24),
+    }
+    background_tasks.add_task(send_verification_email, user_db.email, verification_token)
+
     return sanitize_user(user_db)
 
 
@@ -675,6 +687,51 @@ def send_reset_email(to_email: str, token: str) -> bool:
         return False
 
 
+def send_verification_email(to_email: str, token: str) -> bool:
+    """Envía el correo de verificación de cuenta al registrarse. En modo dev imprime el token en consola.
+    Caducidad: 24 horas (según enunciado sección 3.1 – Gestión de usuarios).
+    """
+    smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com")
+    smtp_port = int(os.getenv("SMTP_PORT", "587"))
+    smtp_user = os.getenv("SMTP_USER", "")
+    smtp_password = os.getenv("SMTP_PASSWORD", "")
+    frontend_url = os.getenv("FRONTEND_URL", "http://localhost:3000")
+
+    if not smtp_user or not smtp_password:
+        print(f"[DEV - VERIFICATION TOKEN] Email: {to_email} | Token: {token}", flush=True)
+        print(f"[DEV] Verification URL: {frontend_url}/verify-email?token={token}", flush=True)
+        return True
+
+    try:
+        msg = MIMEMultipart()
+        msg["From"] = smtp_user
+        msg["To"] = to_email
+        msg["Subject"] = "NewsRadar – Verifica tu cuenta"
+
+        body = (
+            f"Hola,\n\n"
+            f"Gracias por registrarte en NewsRadar.\n\n"
+            f"Para verificar tu dirección de correo, haz clic en el siguiente enlace:\n\n"
+            f"    {frontend_url}/verify-email?token={token}\n\n"
+            f"O introduce este código en la aplicación:\n\n"
+            f"    {token}\n\n"
+            f"El enlace caduca en 24 horas.\n\n"
+            f"Si no has creado una cuenta en NewsRadar, ignora este email.\n\n"
+            f"Equipo NewsRadar"
+        )
+        msg.attach(MIMEText(body, "plain", "utf-8"))
+
+        with smtplib.SMTP(smtp_host, smtp_port) as server:
+            server.ehlo()
+            server.starttls()
+            server.login(smtp_user, smtp_password)
+            server.send_message(msg)
+        return True
+    except Exception as exc:
+        print(f"[Email Error - Verification]: {exc}", flush=True)
+        return False
+
+
 @app.post(f"{API_PREFIX}/auth/forgot-password", response_model=dict, tags=["auth"])
 def forgot_password(payload: ForgotPasswordRequest) -> dict:
     """Genera un token de recuperación y envía un email al usuario."""
@@ -710,6 +767,26 @@ def reset_password_confirm(payload: ResetWithTokenRequest) -> dict:
     password_reset_tokens.pop(payload.token, None)
 
     return {"message": "Contraseña actualizada correctamente"}
+
+
+@app.get(f"{API_PREFIX}/auth/verify-email", response_model=dict, tags=["auth"])
+def verify_email(token: str) -> dict:
+    """Verifica el email de un usuario recién registrado con el token enviado por correo (caducidad 24h)."""
+    token_data = verification_tokens.get(token)
+
+    if not token_data:
+        raise HTTPException(status_code=400, detail="Código de verificación inválido o ya utilizado")
+
+    if datetime.now(timezone.utc) > token_data["expires_at"]:
+        verification_tokens.pop(token, None)
+        raise HTTPException(status_code=400, detail="El enlace de verificación ha expirado. Regístrate de nuevo")
+
+    user = users_store.get(token_data["user_id"])
+    if not user:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+
+    verification_tokens.pop(token, None)
+    return {"message": f"Email {user.email} verificado correctamente"}
 
 
 # ---------------------------------------------------------------------------
@@ -1438,8 +1515,8 @@ def generar_sinonimos(
     category_context = payload.category or "General"
     sinonimos = []
 
-    # Solo intentamos llamar a la IA si la clave parece válida
-    if api_key and len(api_key) > 15 and not api_key.startswith("sk-ant-"):
+    # Solo intentamos llamar a la IA si la clave parece válida (las claves Anthropic empiezan por "sk-ant-")
+    if api_key and len(api_key) > 15:
         prompt = (
             f'Actúa como un experto en clasificación de noticias. Genera exactamente 8 descriptores o sinónimos '
             f'para la palabra clave "{payload.keyword}" que pertenezcan estrictamente al ámbito semántico de "{category_context}". '
@@ -1473,10 +1550,82 @@ def generar_sinonimos(
         except Exception as exc:
             print(f"[sinonimos] Error al llamar a Anthropic: {exc}")
 
-    # Si la IA principal (LLM) falla o no está configurada, usamos el motor dinámico Datamuse
+    # Si la IA principal (LLM) falla o no está configurada, usamos el fallback local
     if not sinonimos:
-        # obtener_sinonimos_ia ya no usa listas, ahora consulta un motor léxico online
-        resultado_dinamico = obtener_sinonimos_ia(payload.keyword, category=category_context)
-        sinonimos = [s for s in resultado_dinamico if s.lower() != payload.keyword.lower()]
+        sinonimos = _fallback_sinonimos_local(payload.keyword, category=category_context)
+        sinonimos = [s for s in sinonimos if s.lower() != payload.keyword.lower()]
 
     return SinonymosResponse(sinonimos=[str(s) for s in sinonimos[:8]])
+
+
+def _fallback_sinonimos_local(keyword: str, category: Optional[str] = None) -> List[str]:
+    """
+    Genera sinónimos/términos relacionados de forma local cuando Anthropic no está disponible.
+    Usa un diccionario temático alineado con las categorías IPTC del enunciado.
+    No requiere conectividad externa.
+    """
+    kw = keyword.lower().strip()
+
+    TERMINOS: Dict[str, List[str]] = {
+        # Deporte
+        "fútbol":        ["balompié", "liga", "champions", "LaLiga", "gol", "partido", "primera división", "soccer"],
+        "baloncesto":    ["basket", "NBA", "ACB", "canasta", "triple", "mate", "pívot", "alero"],
+        "tenis":         ["raqueta", "Wimbledon", "Roland Garros", "US Open", "set", "match", "ace", "grand slam"],
+        "ciclismo":      ["vuelta", "tour", "giro", "etapa", "pelotón", "maillot", "escalador", "contrarreloj"],
+        "atletismo":     ["maratón", "sprint", "salto", "lanzamiento", "pista", "campo", "olímpico", "récord"],
+        "deporte":       ["competición", "atleta", "campeonato", "torneo", "juegos", "medalla", "entrenamiento", "selección"],
+        # Economía
+        "economía":      ["finanzas", "mercado", "bolsa", "PIB", "inflación", "deuda", "inversión", "crecimiento"],
+        "inflación":     ["IPC", "precios", "deflación", "euríbor", "coste de vida", "poder adquisitivo", "alza", "subida"],
+        "bolsa":         ["mercado", "cotización", "IBEX", "acciones", "inversión", "fondos", "valores", "trading"],
+        "vivienda":      ["inmobiliario", "hipoteca", "alquiler", "piso", "promotor", "euríbor", "metros", "obra nueva"],
+        "empleo":        ["trabajo", "desempleo", "paro", "ERTE", "contrato", "salario", "convenio", "laboral"],
+        # Política
+        "política":      ["gobierno", "congreso", "senado", "partido", "elecciones", "ley", "reforma", "ministro"],
+        "elecciones":    ["comicios", "votación", "urnas", "candidato", "campaña", "sufragio", "escaños", "votos"],
+        "gobierno":      ["ejecutivo", "Moncloa", "presidente", "coalición", "consejo de ministros", "decreto", "legislativo"],
+        # Tecnología
+        "inteligencia artificial": ["IA", "machine learning", "LLM", "ChatGPT", "deep learning", "algoritmo", "modelo", "GPT"],
+        "tecnología":    ["innovación", "digital", "software", "IA", "internet", "startup", "datos", "ciberseguridad"],
+        "ciberseguridad":["hacking", "malware", "phishing", "ransomware", "brecha", "datos", "privacidad", "ataque"],
+        "internet":      ["red", "web", "online", "digital", "conectividad", "banda ancha", "fibra", "5G"],
+        # Salud
+        "salud":         ["sanidad", "medicina", "hospital", "enfermedad", "tratamiento", "vacuna", "paciente", "médico"],
+        "pandemia":      ["epidemia", "brote", "contagio", "virus", "OMS", "cuarentena", "inmunidad", "confinamiento"],
+        "vacuna":        ["vacunación", "inmunización", "dosis", "refuerzo", "anticuerpos", "pauta", "inmunidad", "inoculación"],
+        "cáncer":        ["oncología", "tumor", "quimioterapia", "radioterapia", "diagnóstico", "metástasis", "biopsia"],
+        # Medioambiente
+        "clima":         ["cambio climático", "calentamiento", "temperatura", "emisiones", "CO2", "Acuerdo de París", "IPCC"],
+        "medioambiente": ["sostenibilidad", "ecología", "contaminación", "renovable", "biodiversidad", "verde", "huella"],
+        "energía":       ["renovable", "solar", "eólica", "nuclear", "gas", "petróleo", "electricidad", "transición"],
+        # Conflicto / Seguridad
+        "guerra":        ["conflicto", "armado", "ofensiva", "bélico", "tropas", "ejército", "bombardeo", "frente"],
+        "terrorismo":    ["atentado", "yihadismo", "célula", "radicalización", "extremismo", "ataque", "seguridad"],
+        # Cultura / Entretenimiento
+        "cultura":       ["arte", "música", "cine", "teatro", "literatura", "exposición", "festival", "patrimonio"],
+        "cine":          ["película", "film", "director", "actor", "Oscar", "festival", "estreno", "producción"],
+        "música":        ["concierto", "álbum", "artista", "banda", "gira", "canción", "festival", "disco"],
+        # Educación
+        "educación":     ["escuela", "universidad", "formación", "enseñanza", "alumnos", "profesores", "estudios", "academia"],
+        # Sociedad
+        "inmigración":   ["migración", "refugiados", "asilo", "fronteras", "extranjeros", "integración", "xenofobia"],
+        "igualdad":      ["feminismo", "género", "brecha salarial", "discriminación", "diversidad", "violencia", "derechos"],
+    }
+
+    # 1. Coincidencia exacta
+    if kw in TERMINOS:
+        return TERMINOS[kw]
+
+    # 2. Coincidencia parcial (la keyword está contenida en alguna clave o viceversa)
+    for key, vals in TERMINOS.items():
+        if kw in key or key in kw:
+            return vals
+
+    # 3. La keyword aparece como sinónimo de otra entrada
+    for key, vals in TERMINOS.items():
+        if any(kw in v.lower() or v.lower() in kw for v in vals):
+            return [key] + [v for v in vals if v.lower() != kw]
+
+    # 4. Fallback morfológico: variaciones básicas en español
+    sufijos = ["s", "es", "ción", "ismo", "ista", "ado", "amiento", "ción"]
+    return [kw + s for s in sufijos if len(kw + s) < 25][:8]

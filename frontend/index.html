@@ -145,16 +145,32 @@
     <!-- Modal Recuperar Contraseña -->
     <div id="modal-reset" class="fixed inset-0 bg-black/60 z-[700] hidden flex items-center justify-center p-4">
         <div class="bg-white w-full max-w-md rounded-[32px] p-8 shadow-2xl">
-            <h3 class="text-xl font-black mb-6 uppercase tracking-tighter">Recuperar Acceso</h3>
-            <form onsubmit="event.preventDefault(); confirmarReset()" class="space-y-4">
-                <p class="text-[10px] font-bold text-slate-400 uppercase">Introduce tu usuario y la nueva contraseña</p>
-                <input type="text" id="reset-user" name="username" placeholder="USUARIO" required class="w-full p-4 bg-slate-50 border rounded-2xl outline-none text-xs font-bold">
-                <input type="password" id="reset-new-password" name="password" placeholder="NUEVA CONTRASEÑA" required minlength="6" class="w-full p-4 bg-slate-50 border rounded-2xl outline-none text-xs font-bold">
-                <div class="flex gap-3 pt-4">
-                    <button type="button" onclick="toggleModal('modal-reset')" class="flex-1 text-[10px] font-black text-slate-400 uppercase">CANCELAR</button>
-                    <button type="submit" class="flex-1 p-4 bg-blue-600 text-white rounded-2xl text-[10px] font-black uppercase">ACTUALIZAR</button>
+            <h3 class="text-xl font-black mb-2 uppercase tracking-tighter">Recuperar Acceso</h3>
+
+            <!-- Paso 1: introducir email -->
+            <div id="reset-step-1">
+                <p class="text-[10px] font-bold text-slate-400 uppercase mb-6">Introduce tu email y te enviaremos un código de recuperación</p>
+                <div class="space-y-4">
+                    <input type="email" id="reset-email" placeholder="EMAIL" required class="w-full p-4 bg-slate-50 border rounded-2xl outline-none text-xs font-bold">
+                    <div class="flex gap-3 pt-4">
+                        <button type="button" onclick="toggleModal('modal-reset')" class="flex-1 text-[10px] font-black text-slate-400 uppercase">CANCELAR</button>
+                        <button type="button" onclick="solicitarReset()" class="flex-1 p-4 bg-blue-600 text-white rounded-2xl text-[10px] font-black uppercase">ENVIAR CÓDIGO</button>
+                    </div>
                 </div>
-            </form>
+            </div>
+
+            <!-- Paso 2: introducir código recibido por email + nueva contraseña -->
+            <div id="reset-step-2" class="hidden">
+                <p class="text-[10px] font-bold text-slate-400 uppercase mb-6">Introduce el código recibido por email y tu nueva contraseña</p>
+                <form onsubmit="event.preventDefault(); confirmarReset()" class="space-y-4">
+                    <input type="text" id="reset-token" placeholder="CÓDIGO DE VERIFICACIÓN" required class="w-full p-4 bg-slate-50 border rounded-2xl outline-none text-xs font-bold">
+                    <input type="password" id="reset-new-password" placeholder="NUEVA CONTRASEÑA" required minlength="6" class="w-full p-4 bg-slate-50 border rounded-2xl outline-none text-xs font-bold">
+                    <div class="flex gap-3 pt-4">
+                        <button type="button" onclick="toggleModal('modal-reset')" class="flex-1 text-[10px] font-black text-slate-400 uppercase">CANCELAR</button>
+                        <button type="submit" class="flex-1 p-4 bg-blue-600 text-white rounded-2xl text-[10px] font-black uppercase">ACTUALIZAR</button>
+                    </div>
+                </form>
+            </div>
         </div>
     </div>
 
