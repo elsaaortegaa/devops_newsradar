@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import random
 import re
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import List, Optional, Tuple
 
 import feedparser
@@ -254,6 +255,34 @@ def obtener_sinonimos_ia(keyword: str, category: Optional[str] = None) -> List[s
 # Procesamiento principal RSS
 # ---------------------------------------------------------------------------
 
+def _tarea_procesar_fuente_rss(url: str, terminos_ia: List[str], categoria: str) -> List[dict]:
+    """Función de apoyo para procesar una fuente RSS individual en un hilo."""
+    local_encontradas = []
+    try:
+        feed = feedparser.parse(url, agent=random.choice(USER_AGENTS))
+        for entrada in feed.entries:
+            titulo = limpiar_texto(str(getattr(entrada, "title", "Sin título")))
+            link = str(getattr(entrada, "link", "#"))
+            resumen_raw = getattr(entrada, "description", getattr(entrada, "summary", ""))
+            resumen = limpiar_texto(resumen_raw)
+            texto_rss = (titulo + " " + resumen).lower()
+            
+            # Obtenemos contenido web para mejorar el filtrado
+            contenido_web = obtener_contenido_noticia(link)
+            texto_total = texto_rss + " " + contenido_web
+
+            if any(re.search(rf"\b{re.escape(term)}\b", texto_total, re.IGNORECASE) for term in terminos_ia):
+                local_encontradas.append({
+                    "titulo": titulo,
+                    "link": link,
+                    "resumen": resumen[:180] + ("..." if len(resumen) > 180 else ""),
+                    "categoria": categoria,
+                })
+    except Exception as exc:
+        print(f"[rss_engine] Error procesando fuente {url}: {exc}")
+    return local_encontradas
+
+
 def procesar_rss_y_clasificar(
     keyword: str | List[str],
     categoria: str,
@@ -285,7 +314,7 @@ def procesar_rss_y_clasificar(
         for n in noticias_pre_cargadas:
             # Buscamos en título y resumen (ya normalizados)
             texto_busqueda = (n["titulo"] + " " + n.get("resumen", "")).lower()
-            if any(re.search(rf"\b{re.escape(term)}\b", texto_busqueda) for term in terminos_ia):
+            if any(re.search(rf"\b{re.escape(term)}\b", texto_busqueda, re.IGNORECASE) for term in terminos_ia):
                 # Aseguramos que la categoría sea la de la alerta para la notificación
                 n_copy = n.copy()
                 n_copy["categoria"] = categoria
@@ -297,46 +326,49 @@ def procesar_rss_y_clasificar(
 
     encontradas: List[dict] = []
 
-    for url in fuentes:
-        try:
-            feed = feedparser.parse(url, agent=random.choice(USER_AGENTS))
-
-            for entrada in feed.entries:
-                titulo = limpiar_texto(str(getattr(entrada, "title", "Sin título")))
-                link = str(getattr(entrada, "link", "#"))
-
-                # Resumen desde distintos campos posibles del RSS
-                resumen_raw = ""
-                if hasattr(entrada, "description"):
-                    resumen_raw = entrada.description
-                elif hasattr(entrada, "summary"):
-                    resumen_raw = entrada.summary
-                resumen = limpiar_texto(resumen_raw)
-
-                texto_rss = (titulo + " " + resumen).lower()
-
-                # Contenido web completo de la noticia (primeros 1000 chars)
-                contenido_web = obtener_contenido_noticia(link)
-                texto_total = texto_rss + " " + contenido_web
-
-                # Filtramos por cualquiera de los términos IA (palabra completa)
-                if any(
-                    re.search(rf"\b{re.escape(term)}\b", texto_total)
-                    for term in terminos_ia
-                ):
-                    noticia = {
-                        "titulo": titulo,
-                        "link": link,
-                        "resumen": resumen[:180] + ("..." if len(resumen) > 180 else ""),
-                        "categoria": categoria,
-                    }
-                    encontradas.append(noticia)
-
-        except Exception as exc:
-            print(f"[rss_engine] Error procesando fuente {url}: {exc}", flush=True)
-            continue
+    with ThreadPoolExecutor(max_workers=10) as executor:
+        futures = [executor.submit(_tarea_procesar_fuente_rss, url, terminos_ia, categoria) for url in fuentes]
+        for future in as_completed(futures):
+            encontradas.extend(future.result())
 
     return encontradas, terminos_ia
+
+
+def _tarea_procesar_fuente_general(url: str, keywords_cat: dict) -> List[dict]:
+    """Función de apoyo para el procesamiento global de fuentes en hilos."""
+    local_encontradas = []
+    try:
+        feed = feedparser.parse(url, agent=random.choice(USER_AGENTS))
+        url_lower = url.lower()
+        categoria_auto = "Sociedad"
+        
+        # Categorización por URL
+        for cat, words in keywords_cat.items():
+            if any(w in url_lower for w in words):
+                categoria_auto = cat
+                break
+                
+        for entrada in feed.entries:
+            titulo = limpiar_texto(str(getattr(entrada, "title", "Sin título")))
+            link = str(getattr(entrada, "link", "#"))
+            resumen_raw = getattr(entrada, "description", getattr(entrada, "summary", ""))
+            resumen = limpiar_texto(resumen_raw)
+            
+            # Refinar categoría por contenido del título
+            final_cat = categoria_auto
+            for cat, words in keywords_cat.items():
+                if any(w in titulo.lower() for w in words):
+                    final_cat = cat
+                    break
+            local_encontradas.append({
+                "titulo": titulo,
+                "link": link,
+                "categoria": final_cat,
+                "resumen": resumen[:180] + ("..." if len(resumen) > 180 else "")
+            })
+    except Exception as exc:
+        print(f"[rss_engine] Error en lectura global de {url}: {exc}")
+    return local_encontradas
 
 
 def procesar_todas_las_fuentes_general(fuentes: Optional[List[str]] = None) -> List[dict]:
@@ -362,47 +394,9 @@ def procesar_todas_las_fuentes_general(fuentes: Optional[List[str]] = None) -> L
         "Catástrofes y accidentes": ["catastrofe", "accidente", "terremoto", "incendio", "emergencia"],
     }
 
-    for url in fuentes:
-        try:
-            feed = feedparser.parse(url, agent=random.choice(USER_AGENTS))
-            
-            # Determinar categoría base por URL
-            url_lower = url.lower()
-            categoria_auto = "Sociedad"
-            for cat, words in keywords_cat.items():
-                if any(w in url_lower for w in words):
-                    categoria_auto = cat
-                    break
+    with ThreadPoolExecutor(max_workers=10) as executor:
+        futures = [executor.submit(_tarea_procesar_fuente_general, url, keywords_cat) for url in fuentes]
+        for future in as_completed(futures):
+            encontradas.extend(future.result())
 
-            for entrada in feed.entries:
-                titulo = limpiar_texto(str(getattr(entrada, "title", "Sin título")))
-                link = str(getattr(entrada, "link", "#"))
-
-                # Resumen desde distintos campos posibles del RSS
-                resumen_raw = ""
-                if hasattr(entrada, "description"):
-                    resumen_raw = entrada.description
-                elif hasattr(entrada, "summary"):
-                    resumen_raw = entrada.summary
-                resumen = limpiar_texto(resumen_raw)
-
-                # Intentar refinar categoría por título
-                final_cat = categoria_auto
-                for cat, words in keywords_cat.items():
-                    if any(w in titulo.lower() for w in words):
-                        final_cat = cat
-                        break
-
-                noticia = {
-                    "titulo": titulo,
-                    "link": link,
-                    "categoria": final_cat,
-                    "resumen": resumen[:180] + ("..." if len(resumen) > 180 else "")
-                }
-                encontradas.append(noticia)
-
-        except Exception as exc:
-            print(f"[rss_engine] Error en lectura global de {url}: {exc}", flush=True)
-            continue
-            
     return encontradas

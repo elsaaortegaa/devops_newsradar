@@ -221,6 +221,8 @@ class NoticiaBase(BaseModel):
     link: str
     resumen: str
     categoria: str
+    normalized_search_content: str = ""
+    normalized_categoria: str = ""
 
 
 class Noticia(NoticiaBase):
@@ -289,6 +291,7 @@ rss_channels_store: Dict[int, RSSChannel] = {}
 stats_store: Dict[int, Stats] = {}
 noticias_store: Dict[int, Noticia] = {}
 noticias_links_vistos: set = set()
+alertas_notificadas_links: Dict[int, set] = {} # alert_id -> set de links ya enviados
 
 active_tokens: Dict[str, int] = {}
 # token -> {user_id: int, expires_at: datetime}
@@ -376,12 +379,17 @@ def guardar_noticias(noticias: List[dict]) -> int:
         if link and link not in noticias_links_vistos:
             noticias_links_vistos.add(link)
             nid = next_id("noticias")
+            titulo = n.get("titulo", "")
+            resumen = n.get("resumen", "")
+            categoria = n.get("categoria", "")
             noticias_store[nid] = Noticia(
                 id=nid,
-                titulo=n.get("titulo", ""),
+                titulo=titulo,
                 link=link,
-                resumen=n.get("resumen", ""),
-                categoria=n.get("categoria", ""),
+                resumen=resumen,
+                categoria=categoria,
+                normalized_search_content=sin_tildes((titulo + " " + resumen).lower()),
+                normalized_categoria=sin_tildes(categoria.lower())
             )
             nuevas += 1
     return nuevas
@@ -541,11 +549,13 @@ async def periodic_news_update():
             current_stats = stats_store.get(stats_id)
             if current_stats:
                 cat_counts = {sin_tildes(m.name).upper(): 0.0 for m in current_stats.metrics if not m.name.startswith("DAY_")}
+                print(f"Backend: Initial cat_counts for update: {cat_counts}", flush=True)
 
                 for noticia in noticias:
                     cat_name = sin_tildes(str(noticia.get("categoria") or "SOCIEDAD")).upper()
                     if cat_name in cat_counts:
                         cat_counts[cat_name] += 1.0
+                print(f"Backend: cat_counts after processing news: {cat_counts}", flush=True)
 
                 today_key = f"DAY_{datetime.now().weekday()}"
 
@@ -557,10 +567,37 @@ async def periodic_news_update():
                         m.value = cat_counts.get(sin_tildes(m.name).upper(), 0.0)
 
                 stats_store[stats_id] = current_stats
+                print(f"Backend: stats_store[1] metrics after update: {stats_store.get(1).metrics}", flush=True)
 
-            for alert_id in list(alerts_store.keys()):
-                #_run_rss_processing(alert_id, noticias_globales=noticias)
-                await asyncio.to_thread(_run_rss_processing, alert_id, noticias_globales=noticias)
+            now = datetime.now()
+            for alert_id, alert in alerts_store.items():
+                # Lógica de CRON simplificada para respetar la frecuencia del usuario
+                should_run = False
+                cron = alert.cron_expression
+                
+                try:
+                    if "*/" in cron: # Intervalos dinámicos (Minutos, Horas, Días)
+                        parts = cron.split()
+                        if parts[0].startswith("*/"): # Minutos: */X * * * *
+                            val = int(parts[0].replace("*/", ""))
+                            should_run = (now.minute % val == 0)
+                        elif parts[1].startswith("*/"): # Horas: 0 */X * * *
+                            val = int(parts[1].replace("*/", ""))
+                            should_run = (now.minute == 0 and now.hour % val == 0)
+                        elif parts[2].startswith("*/"): # Días: 0 0 */X * *
+                            val = int(parts[2].replace("*/", ""))
+                            should_run = (now.minute == 0 and now.hour == 0 and now.day % val == 0)
+                    elif cron == '0 0 * * 0': # Semanal (Domingos a medianoche)
+                        should_run = (now.weekday() == 6 and now.hour == 0 and now.minute == 0)
+                    elif cron == '0 0 * * *': # Diaria (Medianoche)
+                        should_run = (now.hour == 0 and now.minute == 0)
+                    else:
+                        # Si no hay match claro, procesar una vez al día por seguridad
+                        should_run = (now.hour == 0 and now.minute == 0)
+                except: should_run = False
+
+                if should_run:
+                    await asyncio.to_thread(_run_rss_processing, alert_id, noticias_globales=noticias)
         except Exception as e:
             print(f"[Background Task Error]: {e}", flush=True)
 
@@ -679,11 +716,51 @@ def send_reset_email(to_email: str, token: str) -> bool:
         with smtplib.SMTP(smtp_host, smtp_port) as server:
             server.ehlo()
             server.starttls()
+            server.ehlo()
             server.login(smtp_user, smtp_password)
             server.send_message(msg)
         return True
     except Exception as exc:
         print(f"[Email Error]: {exc}", flush=True)
+        return False
+
+
+def send_news_alert_email(to_email: str, alert_name: str, noticias: List[dict]) -> bool:
+    """Envía un resumen de las noticias detectadas por una alerta al usuario."""
+    smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com")
+    smtp_port = int(os.getenv("SMTP_PORT", "587"))
+    smtp_user = os.getenv("SMTP_USER", "")
+    smtp_password = os.getenv("SMTP_PASSWORD", "")
+
+    if not smtp_user or not smtp_password:
+        print(f"[DEV - NEWS ALERT] Email: {to_email} | Alerta: {alert_name} | Noticias: {len(noticias)}", flush=True)
+        return True
+
+    try:
+        msg = MIMEMultipart()
+        msg["From"] = smtp_user
+        msg["To"] = to_email
+        msg["Subject"] = f"NewsRadar: Nuevos impactos para tu alerta '{alert_name}'"
+
+        intro = f"Hola,\n\nHemos detectado {len(noticias)} noticias nuevas que coinciden con tu alerta '{alert_name}':\n\n"
+        items = ""
+        for n in noticias[:10]: # Limitamos a las 10 primeras en el email
+            items += f"- {n.get('titulo')}\n  Leer más: {n.get('link')}\n\n"
+        
+        footer = "\nPuedes gestionar tus alertas desde el panel de control de NewsRadar."
+        
+        body = intro + items + footer
+        msg.attach(MIMEText(body, "plain", "utf-8"))
+
+        with smtplib.SMTP(smtp_host, smtp_port) as server:
+            server.ehlo()
+            server.starttls()
+            server.ehlo()
+            server.login(smtp_user, smtp_password)
+            server.send_message(msg)
+        return True
+    except Exception as exc:
+        print(f"[Email Error - News Alert]: {exc}", flush=True)
         return False
 
 
@@ -724,6 +801,7 @@ def send_verification_email(to_email: str, token: str) -> bool:
         with smtplib.SMTP(smtp_host, smtp_port) as server:
             server.ehlo()
             server.starttls()
+            server.ehlo()
             server.login(smtp_user, smtp_password)
             server.send_message(msg)
         return True
@@ -1019,6 +1097,14 @@ def _run_rss_processing(alert_id: int, noticias_globales: Optional[List[dict]] =
     alert = alerts_store.get(alert_id)
     if not alert:
         return
+    
+    if alert_id not in alertas_notificadas_links:
+        alertas_notificadas_links[alert_id] = set()
+
+    # Obtener el usuario para conocer su email
+    user = users_store.get(alert.user_id)
+    if not user:
+        return
 
     print(f"   [Alertas] Comprobando coincidencias para: '{alert.name}'...", flush=True)
 
@@ -1042,22 +1128,34 @@ def _run_rss_processing(alert_id: int, noticias_globales: Optional[List[dict]] =
         noticias_pre_cargadas=noticias_globales
     )
 
+    # Filtramos noticias que esta alerta específica NO haya notificado todavía
+    # aunque ya existan en la base de datos global
+    nuevas_detectadas = [n for n in noticias if n.get("link") not in alertas_notificadas_links[alert_id]]
+    
+    # Persistimos todas en la base de datos (guardar_noticias ya gestiona duplicados internamente)
     guardar_noticias(noticias)
 
-    if len(noticias) > 0:
+    if len(nuevas_detectadas) > 0:
         notification_id = next_id("notifications")
         notification = Notification(
             id=notification_id,
             alert_id=alert_id,
             timestamp=datetime.now(timezone.utc),
-            metrics=[Metric(name="total", value=float(len(noticias)))],
+            metrics=[Metric(name="total", value=float(len(nuevas_detectadas)))],
             read=False
         )
         notifications_store[notification_id] = notification
 
+        # Marcamos como notificadas para esta alerta
+        for n in nuevas_detectadas:
+            alertas_notificadas_links[alert_id].add(n.get("link"))
+
         print(f"--- NOTIFICACIÓN NEWSRADAR ---", flush=True)
+        # Disparar envío de email
+        send_news_alert_email(user.email, alert.name, nuevas_detectadas)
+        
         print(f"Alerta: {alert.name}", flush=True)
-        print(f"Noticias detectadas: {len(noticias)}", flush=True)
+        print(f"Noticias nuevas enviadas por email: {len(nuevas_detectadas)}", flush=True)
         print(f"Términos utilizados: {terminos}", flush=True)
         print(f"-----------------------------", flush=True)
 
@@ -1421,14 +1519,12 @@ def get_noticias(
     resultado = list(noticias_store.values())
 
     if categoria:
-        resultado = [n for n in resultado if sin_tildes(n.categoria.lower()) == sin_tildes(categoria.lower())]
+        cat_norm = sin_tildes(categoria.lower())
+        resultado = [n for n in resultado if n.normalized_categoria == cat_norm]
 
     if q:
         q_norm = sin_tildes(q.lower())
-        resultado = [
-            n for n in resultado
-            if q_norm in sin_tildes(n.titulo.lower()) or q_norm in sin_tildes(n.resumen.lower())
-        ]
+        resultado = [n for n in resultado if q_norm in n.normalized_search_content]
 
     return resultado
 
@@ -1550,11 +1646,15 @@ def generar_sinonimos(
         except Exception as exc:
             print(f"[sinonimos] Error al llamar a Anthropic: {exc}")
 
-    # Si la IA principal (LLM) falla o no está configurada, usamos el fallback local
+    # 1. Si Claude falla, intentamos Datamuse (IA léxica en rss_engine.py que ya tienes implementada)
     if not sinonimos:
+        sinonimos = obtener_sinonimos_ia(payload.keyword, category=category_context)
+    
+    # 2. Si Datamuse falló (solo devolvió la keyword), usamos el diccionario estático local como último recurso
+    if len(sinonimos) <= 1:
         sinonimos = _fallback_sinonimos_local(payload.keyword, category=category_context)
-        sinonimos = [s for s in sinonimos if s.lower() != payload.keyword.lower()]
 
+    sinonimos = [s for s in sinonimos if s.lower() != payload.keyword.lower()]
     return SinonymosResponse(sinonimos=[str(s) for s in sinonimos[:8]])
 
 
@@ -1622,10 +1722,12 @@ def _fallback_sinonimos_local(keyword: str, category: Optional[str] = None) -> L
             return vals
 
     # 3. La keyword aparece como sinónimo de otra entrada
+
+    # 4. Si no hay coincidencias reales, devolvemos lista vacía para no ensuciar la UI
+    return []
     for key, vals in TERMINOS.items():
         if any(kw in v.lower() or v.lower() in kw for v in vals):
             return [key] + [v for v in vals if v.lower() != kw]
 
-    # 4. Fallback morfológico: variaciones básicas en español
-    sufijos = ["s", "es", "ción", "ismo", "ista", "ado", "amiento", "ción"]
-    return [kw + s for s in sufijos if len(kw + s) < 25][:8]
+    # 4. Si no hay coincidencias reales, devolvemos lista vacía para no ensuciar la UI
+    return []

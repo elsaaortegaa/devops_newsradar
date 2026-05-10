@@ -248,6 +248,7 @@ async function actualizarStats() {
         const res = await fetch(`${API_URL}/stats`, { headers: getAuthHeaders() });
         const statsList = await res.json();
         const metrics = (statsList && statsList.length > 0) ? statsList[0].metrics : [];
+        console.log("Frontend: Metrics from /stats:", metrics);
         
         const fuentesEl = document.getElementById("stat-fuentes");
         const noticiasEl = document.getElementById("stat-noticias");
@@ -294,15 +295,17 @@ function actualizarCuadradosResumen(metrics) {
     resumenDiv.innerHTML = '';
 
     metrics.forEach(item => {
-        const cat = item.name.replace("_", " ").toUpperCase();
+        const catKey = (item.name || "").toUpperCase();
+        const t = translations[currentLang] || translations.es;
+        const translatedCat = (t.categorias && t.categorias[catKey]) ? t.categorias[catKey] : catKey;
         const porcentaje = Math.round((item.value / totalValue) * 100);
 
         const temp = document.getElementById("tpl-categoria-card").content.cloneNode(true);
         
-        temp.querySelector(".cat-name").innerText = cat;
+        temp.querySelector(".cat-name").innerText = translatedCat;
         temp.querySelector(".cat-percentage").innerText = `${porcentaje}%`;
         const impactEl = temp.querySelector(".cat-impact");
-        impactEl.classList.add(CATEGORY_COLORS[cat] || 'text-slate-500');
+        if (impactEl) impactEl.classList.add(CATEGORY_COLORS[catKey] || 'text-slate-500');
 
         resumenDiv.appendChild(temp);
     });
@@ -317,6 +320,7 @@ async function cargarAlertas() {
         const res = await fetch(`${API_URL}/users/${userId}/alerts`, { headers: getAuthHeaders() });
         const data = await res.json();
         container.innerHTML = "";
+        const t = translations[currentLang] || translations.es;
         
         if (data && data.length > 0) {
             data.forEach(alerta => {
@@ -337,14 +341,23 @@ async function cargarAlertas() {
                 if (nombreEl) nombreEl.innerText = nombre;
                 if (descEl) descEl.innerText = keyword;
                 if (catEl) catEl.innerText = categoria;
-                if (frecEl) frecEl.innerText = frecuencia;
+                
+                // Traducir frecuencia cron a algo legible
+                let readableFreq = frecuencia;
+                if (frecuencia.includes("*/")) {
+                   const val = frecuencia.split("/")[1].split(" ")[0];
+                   const unit = frecuencia.includes("0 */") ? t.unidades.HOURS : t.unidades.MINUTES;
+                   readableFreq = `${val} ${unit}`;
+                }
+                if (frecEl) frecEl.innerText = readableFreq;
+
                 if (deleteBtn) deleteBtn.onclick = () => eliminarAlerta(id);
                 
                 container.appendChild(temp);
             });
         } else {
             const temp = document.getElementById("tpl-empty-state").content.cloneNode(true);
-            temp.querySelector(".empty-txt").innerText = "No hay alertas configuradas";
+            temp.querySelector(".empty-txt").innerText = t.no_alertas || "No alerts";
             container.appendChild(temp);
         }
     } catch (e) { 
@@ -526,10 +539,23 @@ async function confirmarYGuardarAlerta() {
     const nombre   = document.getElementById("alert-name").value.trim();
     const keyword  = document.getElementById("alert-keyword").value.trim();
     const categoria = document.getElementById("alert-category").value;
-    const frecuencia = document.getElementById("alert-frequency").value;
+    const freqValue = document.getElementById("alert-frequency-value")?.value || 1;
+    const freqUnit  = document.getElementById("alert-frequency-unit")?.value || 'HOURS';
+    const t = translations[currentLang] || translations.es;
 
     const descriptors = [keyword, ..._alertaDraft.sinonimosSeleccionados].filter(Boolean);
-    const cron = frecuencia === 'DIARIA' ? '0 0 * * *' : '0 0 * * 0';
+
+    // Construcción dinámica de expresión CRON basada en valor y unidad
+    let cron = '0 0 * * *'; 
+    if (freqUnit === 'MINUTES') {
+        cron = `*/${freqValue} * * * *`;
+    } else if (freqUnit === 'HOURS') {
+        cron = `0 */${freqValue} * * *`;
+    } else if (freqUnit === 'DAYS') {
+        cron = `0 0 */${freqValue} * *`;
+    } else if (freqUnit === 'WEEKS') {
+        cron = `0 0 * * 0`; // Simplificado a semanal (Domingos)
+    }
 
     const payload = {
         name: nombre,
@@ -813,7 +839,7 @@ async function cargarNubePalabras() {
             .style("fill", () => d3.schemeCategory10[Math.floor(Math.random() * 10)])
             .attr("text-anchor", "middle")
             .attr("transform", () => {
-                const x = (Math.random() - 0.5) * width * 0.7;
+                const x = (Math.random() - 0.5) * width * 0.8;
                 const y = (Math.random() - 0.5) * height * 0.7;
                 return `translate(${x},${y})`;
             })
@@ -843,7 +869,7 @@ async function cargarFuentes() {
 
         if (lista.length === 0) {
             const temp = document.getElementById("tpl-empty-state").content.cloneNode(true);
-            temp.querySelector(".empty-txt").innerText = "No hay fuentes configuradas";
+            temp.querySelector(".empty-txt").innerText = translations[currentLang].no_fuentes;
             tbody.appendChild(temp);
             return;
         }
@@ -904,7 +930,8 @@ async function cargarNotificaciones() {
     const userId = localStorage.getItem("user_id");
     const container = document.getElementById("lista-notificaciones-container");
     if (!container) return;
-
+    const t = translations[currentLang] || translations.es;
+    
     try {
         const alertsResp = await fetch(`${API_URL}/users/${userId}/alerts`, { headers: getAuthHeaders() });
         const alerts = await alertsResp.json();
@@ -952,7 +979,7 @@ async function cargarNotificaciones() {
             });
         } else {
             const temp = document.getElementById("tpl-empty-state").content.cloneNode(true);
-            temp.querySelector(".empty-txt").innerText = "No hay notificaciones";
+            temp.querySelector(".empty-txt").innerText = t.no_notificaciones;
             container.appendChild(temp);
         }
     } catch (e) {
@@ -1009,8 +1036,12 @@ async function buscarNoticias() {
     const container = document.getElementById("lista-noticias-container");
     const countEl = document.getElementById("noticias-count");
     if (!container) return;
+    const t = translations[currentLang] || translations.es;
 
-    container.innerHTML = `<div class="text-center p-12 text-slate-400 text-[10px] font-black uppercase">Buscando...</div>`;
+    container.innerHTML = "";
+    const loading = document.getElementById("tpl-loading").content.cloneNode(true);
+    loading.querySelector(".loading-text").innerText = t.buscando;
+    container.appendChild(loading);
 
     try {
         const params = new URLSearchParams();
@@ -1020,10 +1051,13 @@ async function buscarNoticias() {
         const res = await fetch(`${API_URL}/noticias?${params.toString()}`, { headers: getAuthHeaders() });
         const noticias = await res.json();
 
-        if (countEl) countEl.innerText = `${noticias.length} resultado${noticias.length !== 1 ? 's' : ''}`;
+        if (countEl) countEl.innerText = `${noticias.length} ${noticias.length !== 1 ? (t.results || 'results') : (t.result || 'result')}`;
 
         if (!noticias.length) {
-            container.innerHTML = `<div class="text-center p-12 bg-slate-50 rounded-[32px] border-2 border-dashed border-slate-200"><i class="fa-solid fa-folder-open text-slate-200 text-4xl mb-4"></i><p class="text-[10px] font-black text-slate-400 uppercase">Sin resultados para esta búsqueda</p></div>`;
+            container.innerHTML = "";
+            const empty = document.getElementById("tpl-noticias-empty").content.cloneNode(true);
+            empty.querySelector(".empty-msg").innerText = t.sin_resultados;
+            container.appendChild(empty);
             return;
         }
 
@@ -1031,7 +1065,7 @@ async function buscarNoticias() {
         noticias.forEach(n => {
             const tpl = document.getElementById("tpl-noticia-card").content.cloneNode(true);
             tpl.querySelector(".noticia-titulo").innerText = n.titulo || "Sin título";
-            tpl.querySelector(".noticia-resumen").innerText = n.resumen || "";
+            tpl.querySelector(".noticia-resumen").innerText = n.resumen ? (n.resumen.substring(0, 150) + '...') : "";
             tpl.querySelector(".noticia-cat").innerText = n.categoria || "";
             const link = tpl.querySelector(".noticia-link");
             link.href = n.link || "#";
@@ -1039,7 +1073,10 @@ async function buscarNoticias() {
         });
     } catch (e) {
         console.error("Error buscando noticias:", e);
-        container.innerHTML = `<div class="text-center p-8 text-red-400 text-[10px] font-black uppercase">Error al conectar con el servidor</div>`;
+        container.innerHTML = "";
+        const err = document.getElementById("tpl-table-error").content.cloneNode(true);
+        err.querySelector(".table-error-msg").innerText = t.error_conexion;
+        container.appendChild(err);
     }
 }
 
@@ -1098,11 +1135,9 @@ async function initCharts(metrics) {
         d3.select("#d3-chart-container").selectAll("*").remove();
 
         if (categoryMetrics.length === 0) {
-            container2.innerHTML = `
-                <div class="flex flex-col items-center justify-center h-full space-y-2 opacity-40">
-                    <i class="fa-solid fa-chart-pie text-4xl text-slate-300"></i>
-                    <p class="text-[10px] font-black uppercase text-slate-400">Sin noticias clasificadas</p>
-                </div>`;
+            const empty = document.getElementById("tpl-noticias-empty").content.cloneNode(true);
+            empty.querySelector(".empty-msg").innerText = "Sin noticias clasificadas";
+            container2.appendChild(empty);
             return;
         }
 
@@ -1239,33 +1274,45 @@ async function cargarCategoriasDinamicas() {
     try {
         const res = await fetch(`${API_URL}/categories`, { headers: getAuthHeaders() });
         const data = await res.json();
-        const categorias = (data || []).map(c => c.name);
+        const t = translations[currentLang] || translations.es;
+        const categorias = (data || []).map(c => ({
+            id: c.name,
+            label: t.categorias[c.name.toUpperCase()] || c.name
+        }));
 
         const alertCategorySelect = document.getElementById("alert-category");
-        const filterCategorySelect = document.getElementById("filter-category");
         const tplOpt = document.getElementById("tpl-option");
 
         if (alertCategorySelect) {
             alertCategorySelect.innerHTML = '';
             categorias.forEach(cat => {
                 const opt = tplOpt.content.cloneNode(true).querySelector("option");
-                opt.value = cat;
-                opt.innerText = cat;
+                opt.value = cat.id;
+                opt.innerText = cat.label;
                 alertCategorySelect.appendChild(opt);
             });
 
-            // Frecuencias fijas
-            const alertFrequencySelect = document.getElementById("alert-frequency");
-            if (alertFrequencySelect) {
-                alertFrequencySelect.innerHTML = '';
-                ['DIARIA', 'SEMANAL'].forEach(freq => {
+            // Población de unidades de frecuencia dinámicas
+            const alertFreqUnitSelect = document.getElementById("alert-frequency-unit");
+            if (alertFreqUnitSelect) {
+                alertFreqUnitSelect.innerHTML = '';
+                const unidades = [
+                    { id: 'MINUTES', label: t.unidades.MINUTES },
+                    { id: 'HOURS', label: t.unidades.HOURS },
+                    { id: 'DAYS', label: t.unidades.DAYS },
+                    { id: 'WEEKS', label: t.unidades.WEEKS }
+                ];
+                unidades.forEach(unit => {
                     const opt = tplOpt.content.cloneNode(true).querySelector("option");
-                    opt.value = freq;
-                    opt.innerText = freq;
-                    alertFrequencySelect.appendChild(opt);
+                    opt.value = unit.id;
+                    opt.innerText = unit.label;
+                    alertFreqUnitSelect.appendChild(opt);
                 });
             }
         }
+        
+        // Forzamos traducción de elementos que acaban de crearse dinámicamente
+        applyTranslations();
 
         // Rellenar filtro de búsqueda de noticias
         const noticiasFilterSelect = document.getElementById("filter-category");
@@ -1275,8 +1322,8 @@ async function cargarCategoriasDinamicas() {
             if (defaultOpt) noticiasFilterSelect.appendChild(defaultOpt.cloneNode(true));
             categorias.forEach(cat => {
                 const opt = tplOpt.content.cloneNode(true).querySelector("option");
-                opt.value = cat;
-                opt.innerText = cat;
+                opt.value = cat.id;
+                opt.innerText = cat.label;
                 noticiasFilterSelect.appendChild(opt);
             });
         }
@@ -1287,8 +1334,8 @@ async function cargarCategoriasDinamicas() {
             resumenSelect.innerHTML = '';
             categorias.forEach(cat => {
                 const opt = tplOpt.content.cloneNode(true).querySelector("option");
-                opt.value = cat;
-                opt.innerText = cat;
+                opt.value = cat.id;
+                opt.innerText = cat.label;
                 resumenSelect.appendChild(opt);
             });
         }
@@ -1318,9 +1365,16 @@ let currentLang = localStorage.getItem("lang") || "es";
 const translations = {
     es: {
         dashboard: "DASHBOARD",
-
         resumen: "RESUMEN",
         wordcloud: "Nube de palabras",
+        
+        // Tablas
+        status_col: "ESTADO",
+        rss_col: "CANAL RSS",
+        category_col: "CATEGORÍA",
+        search_label: "BÚSQUEDA:",
+        notifs_found_label: "NOTICIAS ENCONTRADAS:",
+
         //Login
         bienvenido: "BIENVENIDO",
         usuario: "USUARIO",
@@ -1337,9 +1391,19 @@ const translations = {
         tagline: "MONITORIZACIÓN INTELIGENTE",
 
 
+        fuentes_rss_title: "FUENTES Y CANALES RSS",
+        alertas_title: "MIS ALERTAS CONFIGURADAS",
+        notificaciones_title: "CENTRO DE NOTIFICACIONES",
+        noticias_title: "EXPLORADOR DE NOTICIAS",
+        perfil_title: "MI PERFIL DE USUARIO",
+
         //Alertas
         alerts: "ALERTAS",
         crear_alerta: "+ Crear alerta",
+        configurar_alerta: "CONFIGURAR ALERTA",
+        frecuencia_cada: "Frecuencia: cada",
+        seleccionar_fuentes: "Seleccionar fuentes",
+        generando_sinonimos: "Generando sinónimos...",
         new_alert: "Nueva alerta",
         alert_name: "Nombre de la alerta",
         keywords: "Palabras clave (ej: IA, ROBÓTICA...)",
@@ -1392,11 +1456,26 @@ const translations = {
         stat_alertas: "Alertas",
         stat_categorias: "Categorías",
 
+        unidades: {
+            "MINUTES": "MINUTOS",
+            "HOURS": "HORAS",
+            "DAYS": "DÍAS",
+            "WEEKS": "SEMANAS"
+        },
+        search_news: "BUSCAR POR PALABRA CLAVE...",
+        buscar: "Buscar",
+        role_assigned: "ROL ASIGNADO:",
+        status_label: "ESTADO:",
+        search_label: "BÚSQUEDA:",
+        notifs_found_label: "NOTICIAS ENCONTRADAS:",
+        unidades_singular: { "MINUTES": "MINUTO", "HOURS": "HORA", "DAYS": "DÍA", "WEEKS": "SEMANA" },
+
         grafico: "Extracción de noticias por día",
         distribucion: "Distribución por categoría",
         no_alertas: "No hay alertas configuradas",
         no_notificaciones: "No hay notificaciones",
         buscando: "Buscando...",
+        no_fuentes: "No hay fuentes configuradas",
         sin_resultados: "Sin resultados para esta búsqueda",
         error_conexion: "Error al conectar con el servidor",
         sin_titulo: "Sin título",
@@ -1419,7 +1498,13 @@ const translations = {
             "RELIGIÓN Y CREENCIAS": "RELIGIÓN Y CREENCIAS",
             "CLIMA Y TIEMPO": "CLIMA Y TIEMPO",
             "CATÁSTROFES Y ACCIDENTES": "CATÁSTROFES Y ACCIDENTES"
-        }
+        },
+        current_password: "Contraseña actual",
+        new_password: "Nueva contraseña",
+        forgot_password: "Olvidé mi contraseña",
+        change_password: "Cambiar contraseña",
+        delete_account: "Eliminar cuenta",
+        update: "Actualizar Datos"
     },
     en: {
         dashboard: "DASHBOARD",
@@ -1443,12 +1528,30 @@ const translations = {
         //Alertas
         alerts: "ALERTS",
         crear_alerta: "+ Create alert",
+        configurar_alerta: "CONFIGURE ALERT",
+        fuentes_rss_title: "SOURCES & RSS CHANNELS",
+        alertas_title: "MY CONFIGURED ALERTS",
+        notificaciones_title: "NOTIFICATION CENTER",
+        noticias_title: "NEWS EXPLORER",
+        perfil_title: "MY USER PROFILE",
+
+        // Tablas y Labels
+        status_col: "STATUS",
+        rss_col: "RSS CHANNEL",
+        category_col: "CATEGORY",
+        search_label: "SEARCH:",
+        notifs_found_label: "NEWS FOUND:",
+
         new_alert: "New alert",
         alert_name: "Alert name",
         keywords: "Keywords (ej: IA, ROBOTICS...)",
         cancel: "Cancel",
         save_alert: "Save alert",
+        frecuencia_cada: "Frequency: every",
+        seleccionar_fuentes: "Select sources",
+        generando_sinonimos: "Generating synonyms...",
 
+        category: "CATEGORY",
         fuentes: "SOURCES & RSS",
         add_source: "Add source",
         rss_channel: "RSS FEED",
@@ -1461,7 +1564,10 @@ const translations = {
         noticias: "NEWS",
         search_news: "Search by keyword...",
         all_categories: "All categories",
-        buscar: "Search",
+        buscar: "SEARCH",
+        search: "SEARCH NEWS...",
+        status_label: "STATUS:",
+        online: "ONLINE",
         read_source: "Read source →",
         result: "result",
         results: "results",
@@ -1469,18 +1575,19 @@ const translations = {
         profile: "PROFILE",
         config: "Account Settings",
         nombre: "Name",
-        apellidos: "Surname",
+        apellidos: "Last Name",
         organizacion: "Organization",
         email: "Email",
-        update: "Update data",
-        change_password: "Change password",
-        delete_account: "Delete account",
+        update: "UPDATE DATA",
+        change_password: "CHANGE PASSWORD",
+        delete_account: "DELETE ACCOUNT",
         role_assigned: "Assigned role:",
         current_password: "Current password",
         new_password: "New password",
         forgot_password: "Forgot password",
+        view_profile: "View Profile",
 
-        logout: "Logout",
+        logout: "LOGOUT",
         status: "Status:",
         online: "ONLINE",
         view_profile: "View profile",
@@ -1491,11 +1598,20 @@ const translations = {
         stat_alertas: "Alerts",
         stat_categorias: "Categories",
 
+        unidades: {
+            "MINUTES": "MINUTES",
+            "HOURS": "HOURS",
+            "DAYS": "DAYS",
+            "WEEKS": "WEEKS"
+        },
+        unidades_singular: { "MINUTES": "MINUTE", "HOURS": "HOUR", "DAYS": "DAY", "WEEKS": "WEEK" },
+
         grafico: "News extraction per day",
         distribucion: "Category distribution",
         no_alertas: "No alerts configured",
         no_notificaciones: "No notifications",
         buscando: "Searching...", //Alertas
+        no_fuentes: "No sources configured",
         sin_resultados: "No results found",
         error_conexion: "Error connecting to server",
         sin_titulo: "No title",
@@ -1523,75 +1639,34 @@ const translations = {
 };
 
 function applyTranslations() {
-    const t = translations[currentLang];
+    const t = translations[currentLang] || translations.es;
 
-    // NAVBAR
-    document.getElementById("btn-dashboard").innerHTML =
-        `<i class="fa-solid fa-table-columns mr-3 w-5"></i> ${t.dashboard}`;
-
-    document.getElementById("btn-resumen").innerHTML =
-        `<i class="fa-solid fa-cloud mr-3 w-5"></i> ${t.resumen}`;
-
-    document.getElementById("btn-alertas").innerHTML =
-        `<i class="fa-solid fa-bell mr-3 w-5"></i> ${t.alerts}`;
-
-    document.getElementById("btn-fuentes").innerHTML =
-        `<i class="fa-solid fa-rss mr-3 w-5"></i> ${t.fuentes}`;
-
-    document.getElementById("btn-notificaciones").innerHTML =
-        `<i class="fa-solid fa-envelope mr-3 w-5"></i> ${t.notificaciones}`;
-
-    document.getElementById("btn-noticias").innerHTML =
-        `<i class="fa-solid fa-newspaper mr-3 w-5"></i> ${t.noticias}`;
-
-    document.getElementById("btn-perfil").innerHTML =
-        `<i class="fa-solid fa-user mr-3 w-5"></i> ${t.profile}`;
-
-    // PLACEHOLDERS
-    document.querySelectorAll("[data-i18n-placeholder]").forEach(el => {
-        const key = el.getAttribute("data-i18n-placeholder");
-        if (t[key]) el.placeholder = t[key];
-    });
-    
-
-    // SEARCH
-
-    const search = document.getElementById("header-search");
-    if (search) search.placeholder = t.search;
-
-
-    // LOGOUT
-    const logoutBtn = document.getElementById("btn-logout");
-    if (logoutBtn) logoutBtn.innerHTML =
-        `<i class="fa-solid fa-right-from-bracket mr-3 w-5"></i> ${t.logout}`;
-
-    // STATS (cards)
-
-    const statLabels = document.querySelectorAll("#view-dashboard p");
-    if (statLabels.length >= 4) {
-        statLabels[0].innerText = t.stat_fuentes;
-        statLabels[1].innerText = t.stat_noticias;
-        statLabels[2].innerText = t.stat_alertas;
-        statLabels[3].innerText = t.stat_categorias;
-    }
-
-    // TITULOS GRAFICOS
-
-    const titles = document.querySelectorAll("#view-dashboard h4");
-    if (titles.length >= 2) {
-        titles[0].innerText = t.grafico;
-        titles[1].innerText = t.distribucion;
-    }
-
-    // data-i18n (AUTOMÁTICO)
-
+    // 1. TRADUCCIÓN AUTOMÁTICA POR ATRIBUTO data-i18n (Textos y Botones)
     document.querySelectorAll("[data-i18n]").forEach(el => {
         const key = el.getAttribute("data-i18n");
-
         if (t[key]) {
-            el.innerText = t[key];
+            // Si el elemento tiene un icono (i), lo preservamos
+            const icon = el.querySelector("i");
+            if (icon) {
+                el.innerHTML = "";
+                el.appendChild(icon);
+                el.appendChild(document.createTextNode(" " + t[key]));
+            } else {
+                el.innerText = t[key] || key;
+            }
         }
     });
+
+    // 2. PLACEHOLDERS (Inputs)
+    document.querySelectorAll("[data-i18n-placeholder]").forEach(el => {
+        const key = el.getAttribute("data-i18n-placeholder");
+        if (t[key]) el.placeholder = t[key] || key;
+    });
+
+    // 3. CASOS ESPECIALES (IDs específicos que no usan data-i18n)
+    const search = document.getElementById("header-search");
+    if (search) search.placeholder = t.search || "SEARCH...";
+
     const resumenView = document.getElementById("view-resumen");
     if (resumenView && !resumenView.classList.contains("hidden")) {
         fetch(`${API_URL}/stats`, { headers: getAuthHeaders() })
