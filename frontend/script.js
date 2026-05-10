@@ -878,7 +878,7 @@ async function cargarFuentes() {
             const temp = document.getElementById("tpl-fuente-row")?.content.cloneNode(true);
             if (!temp) return;
             const rssUrl = fuente.url || "URL no válida";
-            const categoria = fuente.name || "GENERAL";
+            const categoria = fuente.category_name || "GENERAL";
 
             const urlEl = temp.querySelector(".fuente-url");
             const catEl = temp.querySelector(".fuente-cat");
@@ -897,21 +897,58 @@ async function cargarFuentes() {
     }
 }
 
-function mostrarNuevaFuente() {
+async function mostrarNuevaFuente() {
     const url = prompt("Introduce la URL del feed RSS:");
-    if (url && url.startsWith("http")) {
-        agregarFuente(url);
-    } else if (url) {
-        alert("URL inválida. Debe comenzar con http:// o https://");
+    if (!url || !url.startsWith("http")) {
+        if (url) alert("URL inválida. Debe comenzar con http:// o https://");
+        return;
+    }
+
+    try {
+        // Obtenemos las categorías configuradas para que el usuario elija una
+        const res = await fetch(`${API_URL}/categories`, { headers: getAuthHeaders() });
+        const categories = await res.json();
+        const t = translations[currentLang] || translations.es;
+
+        if (!categories || categories.length === 0) {
+            await agregarFuente(url);
+            return;
+        }
+
+        let msg = (currentLang === 'en' ? "Select a category (enter the number):" : "Selecciona una categoría (introduce el número):") + "\n";
+        categories.forEach((cat, idx) => {
+            const catName = (t.categorias && t.categorias[cat.name.toUpperCase()]) || cat.name;
+            msg += `${idx + 1}. ${catName}\n`;
+        });
+
+        const choice = prompt(msg);
+        if (choice === null) return; // Cancelado
+
+        const selectedIdx = parseInt(choice) - 1;
+
+        if (selectedIdx >= 0 && selectedIdx < categories.length) {
+            await agregarFuente(url, categories[selectedIdx].id);
+        } else {
+            alert("Opción no válida. Se asignará la categoría por defecto.");
+            await agregarFuente(url);
+        }
+    } catch (e) {
+        console.error("Error al obtener categorías:", e);
+        await agregarFuente(url);
     }
 }
 
-async function agregarFuente(url) {
+async function agregarFuente(url, categoryId = null) {
     try {
+        // Generamos un nombre amigable basado en el dominio (ej: RTVE)
+        const domain = url.split('//').pop().split('/')[0].replace('www.', '').split('.')[0].toUpperCase();
+        const payload = { name: domain || url, url: url };
+        if (categoryId) payload.category_id = categoryId;
+
         const res = await fetch(`${API_URL}/information-sources`, {
             method: "POST",
             headers: { "Content-Type": "application/json", ...getAuthHeaders() },
-            body: JSON.stringify({ name: url, url: url })
+            body: JSON.stringify(payload)
         });
         if (res.ok) {
             alert("Fuente añadida correctamente");

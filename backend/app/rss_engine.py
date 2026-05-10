@@ -17,7 +17,7 @@ from __future__ import annotations
 import random
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import List, Optional, Tuple
+from typing import List, Optional, Tuple, Dict
 
 import feedparser
 import requests
@@ -28,132 +28,129 @@ from bs4 import BeautifulSoup
 # Se incluyen fuentes de al menos 10 medios distintos cubriendo categorías IPTC
 # ---------------------------------------------------------------------------
 
-FUENTES_DEFAULT: List[str] = [
+FUENTES_DEFAULT: Dict[str, str] = {
     # RTVE 20
-    "https://www.rtve.es/rss/temas_noticias.xml",
-    "https://api2.rtve.es/rss/temas_andalucia.xml",
-    "https://api2.rtve.es/rss/temas_aragon.xml",
-    "https://api2.rtve.es/rss/temas_asturias.xml",
-    "https://api2.rtve.es/rss/temas_canarias.xml",
-    "https://api2.rtve.es/rss/temas_cantabria.xml",
-    "https://api2.rtve.es/rss/temas_castilla-mancha.xml",
-    "https://api2.rtve.es/rss/temas_castilla-leon.xml",
-    "https://api2.rtve.es/rss/temas_cataluna.xml",
-    "https://api2.rtve.es/rss/temas_comunidad-valenciana.xml",
-    "https://api2.rtve.es/rss/temas_extremadura.xml",
-    "https://api2.rtve.es/rss/temas_galicia.xml",
-    "https://api2.rtve.es/rss/temas_murcia.xml",
-    "https://api2.rtve.es/rss/temas_navarra.xml",
-    "https://api2.rtve.es/rss/temas_pais-vasco.xml",
-    "https://api2.rtve.es/rss/temas_rioja.xml",
-    "https://api2.rtve.es/rss/temas_comunidad-madrid.xml",
-    "https://api2.rtve.es/rss/temas_ceuta.xml",
-    "https://api2.rtve.es/rss/temas_melilla.xml",
-    "https://www.rtve.es/rss/temas_illes-balears.xml",
+    "https://www.rtve.es/rss/temas_noticias.xml": "Sociedad",
+    "https://api2.rtve.es/rss/temas_andalucia.xml": "Sociedad",
+    "https://api2.rtve.es/rss/temas_aragon.xml": "Sociedad",
+    "https://api2.rtve.es/rss/temas_asturias.xml": "Sociedad",
+    "https://api2.rtve.es/rss/temas_canarias.xml": "Sociedad",
+    "https://api2.rtve.es/rss/temas_cantabria.xml": "Sociedad",
+    "https://api2.rtve.es/rss/temas_castilla-mancha.xml": "Sociedad",
+    "https://api2.rtve.es/rss/temas_castilla-leon.xml": "Sociedad",
+    "https://api2.rtve.es/rss/temas_cataluna.xml": "Sociedad",
+    "https://api2.rtve.es/rss/temas_comunidad-valenciana.xml": "Sociedad",
+    "https://api2.rtve.es/rss/temas_extremadura.xml": "Sociedad",
+    "https://api2.rtve.es/rss/temas_galicia.xml": "Sociedad",
+    "https://api2.rtve.es/rss/temas_murcia.xml": "Sociedad",
+    "https://api2.rtve.es/rss/temas_navarra.xml": "Sociedad",
+    "https://api2.rtve.es/rss/temas_pais-vasco.xml": "Sociedad",
+    "https://api2.rtve.es/rss/temas_rioja.xml": "Sociedad",
+    "https://api2.rtve.es/rss/temas_comunidad-madrid.xml": "Sociedad",
+    "https://api2.rtve.es/rss/temas_ceuta.xml": "Sociedad",
+    "https://api2.rtve.es/rss/temas_melilla.xml": "Sociedad",
+    "https://www.rtve.es/rss/temas_illes-balears.xml": "Sociedad",
 
     # El País 10
-    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada",
-    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/argentina/portada",
-    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/sociedad/portada",
-    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/tecnologia/portada",
-    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/deportes/portada",
-    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/gente/portada",
-    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/gastronomia",
-    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/eps",
-    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/elviajero",
-    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/ideas",
+    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada": "Sociedad",
+    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/argentina/portada": "Política",
+    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/sociedad/portada": "Sociedad",
+    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/tecnologia/portada": "Ciencia y tecnología",
+    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/deportes/portada": "Deporte",
+    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/gente/portada": "Sociedad",
+    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/gastronomia": "Estilo de vida y ocio",
+    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/eps": "Estilo de vida y ocio",
+    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/elviajero": "Estilo de vida y ocio",
+    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/ideas": "Estilo de vida y ocio",
     
     # ABC 7
-    "https://www.abc.es/rss/2.0/espana/",
-    "https://www.abc.es/rss/2.0/economia/",
-    "https://www.abc.es/rss/2.0/espana/casa-real/",
-    "https://www.abc.es/rss/2.0/economia/inmobiliario/",
-    "https://www.abc.es/rss/2.0/cultura/musica/",
-    "https://www.abc.es/rss/2.0/internacional/",
-    "https://www.abc.es/rss/2.0/salud/",
-
+    "https://www.abc.es/rss/2.0/espana/": "Política",
+    "https://www.abc.es/rss/2.0/economia/": "Economía, negocios y finanzas",
+    "https://www.abc.es/rss/2.0/espana/casa-real/": "Política",
+    "https://www.abc.es/rss/2.0/economia/inmobiliario/": "Economía, negocios y finanzas",
+    "https://www.abc.es/rss/2.0/cultura/musica/": "Artes, cultura, entretenimiento y medios",
+    "https://www.abc.es/rss/2.0/internacional/": "Política",
+    "https://www.abc.es/rss/2.0/salud/": "Salud",
 
     # Europa Press 1
-    "https://www.europapress.es/rss/rss.aspx?ch=00066",
+    "https://www.europapress.es/rss/rss.aspx?ch=00066": "Sociedad",
 
     # El Confidencial 20
-    "https://rss.elconfidencial.com/espana/",
-    "https://rss.elconfidencial.com/economia/",
-    "https://rss.elconfidencial.com/mercados/",
-    "https://rss.elconfidencial.com/empresas/",
-    "https://rss.elconfidencial.com/vivienda/",
-    "https://rss.elconfidencial.com/tags/otros/moviles-8601/",
-    "https://rss.elconfidencial.com/mercados/fondos-de-inversion/",
-    "https://rss.elconfidencial.com/deportes/futbol/",
-    "https://rss.elconfidencial.com/deportes/baloncesto/",
-    "https://rss.elconfidencial.com/deportes/formula-1/",
-    "https://rss.elconfidencial.com/deportes/tenis/",
-    "https://rss.elconfidencial.com/deportes/ciclismo/",
-    "https://rss.elconfidencial.com/deportes/golf/",
-    "https://rss.elconfidencial.com/tags/otros/libros-5344/",
-    "https://rss.elconfidencial.com/tags/otros/arte-6092/",
-    "https://rss.elconfidencial.com/tags/otros/cine-7354/",
-    "https://rss.alimente.elconfidencial.com/nutricion/",
-    "https://rss.alimente.elconfidencial.com/gastronomia-y-cocina/",
-    "https://rss.alimente.elconfidencial.com/recetas/",
-    "https://rss.elconfidencial.com/tags/temas/apps-9337/",
+    "https://rss.elconfidencial.com/espana/": "Política",
+    "https://rss.elconfidencial.com/economia/": "Economía, negocios y finanzas",
+    "https://rss.elconfidencial.com/mercados/": "Economía, negocios y finanzas",
+    "https://rss.elconfidencial.com/empresas/": "Economía, negocios y finanzas",
+    "https://rss.elconfidencial.com/vivienda/": "Economía, negocios y finanzas",
+    "https://rss.elconfidencial.com/tags/otros/moviles-8601/": "Ciencia y tecnología",
+    "https://rss.elconfidencial.com/mercados/fondos-de-inversion/": "Economía, negocios y finanzas",
+    "https://rss.elconfidencial.com/deportes/futbol/": "Deporte",
+    "https://rss.elconfidencial.com/deportes/baloncesto/": "Deporte",
+    "https://rss.elconfidencial.com/deportes/formula-1/": "Deporte",
+    "https://rss.elconfidencial.com/deportes/tenis/": "Deporte",
+    "https://rss.elconfidencial.com/deportes/ciclismo/": "Deporte",
+    "https://rss.elconfidencial.com/deportes/golf/": "Deporte",
+    "https://rss.elconfidencial.com/tags/otros/libros-5344/": "Artes, cultura, entretenimiento y medios",
+    "https://rss.elconfidencial.com/tags/otros/arte-6092/": "Artes, cultura, entretenimiento y medios",
+    "https://rss.elconfidencial.com/tags/otros/cine-7354/": "Artes, cultura, entretenimiento y medios",
+    "https://rss.alimente.elconfidencial.com/nutricion/": "Salud",
+    "https://rss.alimente.elconfidencial.com/gastronomia-y-cocina/": "Estilo de vida y ocio",
+    "https://rss.alimente.elconfidencial.com/recetas/": "Estilo de vida y ocio",
+    "https://rss.elconfidencial.com/tags/temas/apps-9337/": "Ciencia y tecnología",
 
     # Marca (Deporte) 21
-    "https://e00-marca.uecdn.es/rss/portada.xml",
-    "https://objetos.estaticos-marca.com/rss/futbol/alaves.xml",
-    "https://objetos.estaticos-marca.com/rss/futbol/athletic.xml",
-    "https://objetos.estaticos-marca.com/rss/futbol/atletico.xml",
-    "https://objetos.estaticos-marca.com/rss/futbol/barcelona.xml",
-    "https://objetos.estaticos-marca.com/rss/futbol/betis.xml",
-    "https://objetos.estaticos-marca.com/rss/futbol/celta.xml",
-    "https://objetos.estaticos-marca.com/rss/futbol/eibar.xml",
-    "https://objetos.estaticos-marca.com/rss/futbol/espanyol.xml",
-    "https://objetos.estaticos-marca.com/rss/futbol/getafe.xml",
-    "https://objetos.estaticos-marca.com/rss/futbol/granada.xml",
-    "https://objetos.estaticos-marca.com/rss/futbol/leganes.xml",
-    "https://objetos.estaticos-marca.com/rss/futbol/levante.xml",
-    "https://objetos.estaticos-marca.com/rss/futbol/mallorca.xml",
-    "https://objetos.estaticos-marca.com/rss/futbol/osasuna.xml",
-    "https://objetos.estaticos-marca.com/rss/futbol/real-madrid.xml",
-    "https://objetos.estaticos-marca.com/rss/futbol/real-sociedad.xml",
-    "https://objetos.estaticos-marca.com/rss/futbol/sevilla.xml",
-    "https://objetos.estaticos-marca.com/rss/futbol/valencia.xml",
-    "https://objetos.estaticos-marca.com/rss/futbol/valladolid.xml",
-    "https://objetos.estaticos-marca.com/rss/futbol/villarreal.xml",
+    "https://e00-marca.uecdn.es/rss/portada.xml": "Deporte",
+    "https://objetos.estaticos-marca.com/rss/futbol/alaves.xml": "Deporte",
+    "https://objetos.estaticos-marca.com/rss/futbol/athletic.xml": "Deporte",
+    "https://objetos.estaticos-marca.com/rss/futbol/atletico.xml": "Deporte",
+    "https://objetos.estaticos-marca.com/rss/futbol/barcelona.xml": "Deporte",
+    "https://objetos.estaticos-marca.com/rss/futbol/betis.xml": "Deporte",
+    "https://objetos.estaticos-marca.com/rss/futbol/celta.xml": "Deporte",
+    "https://objetos.estaticos-marca.com/rss/futbol/eibar.xml": "Deporte",
+    "https://objetos.estaticos-marca.com/rss/futbol/espanyol.xml": "Deporte",
+    "https://objetos.estaticos-marca.com/rss/futbol/getafe.xml": "Deporte",
+    "https://objetos.estaticos-marca.com/rss/futbol/granada.xml": "Deporte",
+    "https://objetos.estaticos-marca.com/rss/futbol/leganes.xml": "Deporte",
+    "https://objetos.estaticos-marca.com/rss/futbol/levante.xml": "Deporte",
+    "https://objetos.estaticos-marca.com/rss/futbol/mallorca.xml": "Deporte",
+    "https://objetos.estaticos-marca.com/rss/futbol/osasuna.xml": "Deporte",
+    "https://objetos.estaticos-marca.com/rss/futbol/real-madrid.xml": "Deporte",
+    "https://objetos.estaticos-marca.com/rss/futbol/real-sociedad.xml": "Deporte",
+    "https://objetos.estaticos-marca.com/rss/futbol/sevilla.xml": "Deporte",
+    "https://objetos.estaticos-marca.com/rss/futbol/valencia.xml": "Deporte",
+    "https://objetos.estaticos-marca.com/rss/futbol/valladolid.xml": "Deporte",
+    "https://objetos.estaticos-marca.com/rss/futbol/villarreal.xml": "Deporte",
 
     # Antena 3 2
-    "https://www.antena3.com/noticias/rss/4043815.xml",
-    "https://www.antena3.com/noticias/rss/4013050.xml",
+    "https://www.antena3.com/noticias/rss/4043815.xml": "Sociedad",
+    "https://www.antena3.com/noticias/rss/4013050.xml": "Sociedad",
 
     # El Mundo 1
-    "https://e00-elmundo.uecdn.es/elmundo/rss/portada.xml",
+    "https://e00-elmundo.uecdn.es/elmundo/rss/portada.xml": "Sociedad",
 
     # La Vanguardia 11
-    "https://www.lavanguardia.com/rss/home.xml",
-    "https://www.lavanguardia.com/rss/internacional.xml",
-    "https://www.lavanguardia.com/rss/politica.xml",
-    "https://www.lavanguardia.com/rss/vida.xml",
-    "https://www.lavanguardia.com/rss/deportes.xml",
-    "https://www.lavanguardia.com/rss/economia.xml",
-    "https://www.lavanguardia.com/rss/opinion.xml",
-    "https://www.lavanguardia.com/rss/cultura.xml",
-    "https://www.lavanguardia.com/rss/gente.xml",
-    "https://www.lavanguardia.com/rss/sucesos.xml",
-    "https://www.lavanguardia.com/rss/participacion.xml",
+    "https://www.lavanguardia.com/rss/home.xml": "Sociedad",
+    "https://www.lavanguardia.com/rss/internacional.xml": "Política",
+    "https://www.lavanguardia.com/rss/politica.xml": "Política",
+    "https://www.lavanguardia.com/rss/vida.xml": "Sociedad",
+    "https://www.lavanguardia.com/rss/deportes.xml": "Deporte",
+    "https://www.lavanguardia.com/rss/economia.xml": "Economía, negocios y finanzas",
+    "https://www.lavanguardia.com/rss/opinion.xml": "Política",
+    "https://www.lavanguardia.com/rss/cultura.xml": "Artes, cultura, entretenimiento y medios",
+    "https://www.lavanguardia.com/rss/gente.xml": "Artes, cultura, entretenimiento y medios",
+    "https://www.lavanguardia.com/rss/sucesos.xml": "Sociedad",
+    "https://www.lavanguardia.com/rss/participacion.xml": "Sociedad",
 
     # 20minutos 1
-    "https://www.20minutos.es/rss/",
+    "https://www.20minutos.es/rss/": "Sociedad",
 
     # La Moncloa (fuente oficial) 6
-    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=1",
-    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=2",
-    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=32",
-    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=15",
-    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=16",
-    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=17"
-
-
-]
+    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=1": "Política",
+    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=2": "Política",
+    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=32": "Política",
+    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=15": "Política",
+    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=16": "Política",
+    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=17": "Política"
+}
 
 # ---------------------------------------------------------------------------
 # User-Agents para rotación (anti-blocking básico)
@@ -334,40 +331,24 @@ def procesar_rss_y_clasificar(
     return encontradas, terminos_ia
 
 
-def _tarea_procesar_fuente_general(url: str, keywords_cat: dict) -> List[dict]:
+def _tarea_procesar_fuente_general(url: str, categoria: str) -> List[dict]:
     """Función de apoyo para el procesamiento global de fuentes en hilos."""
     local_encontradas = []
     try:
         feed = feedparser.parse(url, agent=random.choice(USER_AGENTS))
-        url_lower = url.lower()
-        categoria_auto = "Sociedad"
-        
-        # Categorización por URL
-        for cat, words in keywords_cat.items():
-            if any(w in url_lower for w in words):
-                categoria_auto = cat
-                break
-                
         for entrada in feed.entries:
             titulo = limpiar_texto(str(getattr(entrada, "title", "Sin título")))
             link = str(getattr(entrada, "link", "#"))
             resumen_raw = getattr(entrada, "description", getattr(entrada, "summary", ""))
             resumen = limpiar_texto(resumen_raw)
-            
-            # Refinar categoría por contenido del título
-            final_cat = categoria_auto
-            for cat, words in keywords_cat.items():
-                if any(w in titulo.lower() for w in words):
-                    final_cat = cat
-                    break
             local_encontradas.append({
                 "titulo": titulo,
                 "link": link,
-                "categoria": final_cat,
+                "categoria": categoria,
                 "resumen": resumen[:180] + ("..." if len(resumen) > 180 else "")
             })
     except Exception as exc:
-        print(f"[rss_engine] Error en lectura global de {url}: {exc}")
+        print(f"[rss_engine] Error en lectura global de {url} (cat={categoria}): {exc}")
     return local_encontradas
 
 
@@ -377,25 +358,18 @@ def procesar_todas_las_fuentes_general(fuentes: Optional[List[str]] = None) -> L
     Asigna categorías automáticamente basándose en la URL o descriptores comunes.
     """
     if fuentes is None:
-        fuentes = FUENTES_DEFAULT
+        fuentes_dict = FUENTES_DEFAULT
+    else:
+        # Buscamos la categoría en FUENTES_DEFAULT o usamos 'Sociedad' como fallback
+        fuentes_dict = {}
+        for url in fuentes:
+            cat = FUENTES_DEFAULT.get(url, "Sociedad")
+            fuentes_dict[url] = cat
 
     encontradas: List[dict] = []
-    
-    # Mapeo para categorización automática usando categorías IPTC oficiales
-    keywords_cat = {
-        "Economía, negocios y finanzas": ["economia", "finanzas", "bolsa", "vivienda", "pib", "mercado"],
-        "Deporte": ["marca", "deporte", "futbol", "liga", "baloncesto", "tenis"],
-        "Ciencia y tecnología": ["tecnologia", "ciencia", "ia", "software", "digital", "innovacion"],
-        "Política": ["espana", "nacional", "gobierno", "politica", "congreso", "moncloa"],
-        "Artes, cultura, entretenimiento y medios": ["cultura", "cine", "musica", "arte", "teatro"],
-        "Salud": ["salud", "sanidad", "bienestar", "hospital", "medico"],
-        "Medioambiente": ["clima", "medioambiente", "sostenibilidad", "energia", "renovable"],
-        "Crimen, ley y justicia": ["crimen", "justicia", "policia", "juicio", "delito"],
-        "Catástrofes y accidentes": ["catastrofe", "accidente", "terremoto", "incendio", "emergencia"],
-    }
 
     with ThreadPoolExecutor(max_workers=10) as executor:
-        futures = [executor.submit(_tarea_procesar_fuente_general, url, keywords_cat) for url in fuentes]
+        futures = [executor.submit(_tarea_procesar_fuente_general, url, cat) for url, cat in fuentes_dict.items()]
         for future in as_completed(futures):
             encontradas.extend(future.result())
 

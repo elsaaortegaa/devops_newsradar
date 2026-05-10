@@ -185,16 +185,18 @@ class InformationSourceBase(BaseModel):
 
 
 class InformationSourceCreate(InformationSourceBase):
-    pass
+    category_id: Optional[int] = None
 
 
 class InformationSourceUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=120)
     url: Optional[HttpUrl] = None
+    category_id: Optional[int] = None
 
 
 class InformationSource(InformationSourceBase):
     id: int
+    category_name: str = ""
 
 
 class RSSChannelBase(BaseModel):
@@ -502,21 +504,29 @@ def create_seed_data() -> None:
         cat_id = next_id("categories")
         categories_store[cat_id] = Category(id=cat_id, name=cat_name, source="IPTC")
 
+    # Mapeo de nombres a IDs para asignar categorías correctas a las fuentes
+    category_name_to_id = {cat.name: cat.id for cat in categories_store.values()}
+
     # Fuentes de información por defecto sincronizadas con rss_engine
     default_cat_id = list(categories_store.keys())[0] if categories_store else 1
 
-    for url_str in FUENTES_DEFAULT:
+    for url_str, cat_label in FUENTES_DEFAULT.items():
         source_id = next_id("information_sources")
         # Extraer un nombre legible del dominio de la URL
         name = url_str.split("//")[-1].split("/")[0].replace("www.", "").split(".")[0].upper()
-        information_sources_store[source_id] = InformationSource(id=source_id, name=name, url=url_str)
+        # Buscar el ID de la categoría asignada en rss_engine
+        assigned_cat_id = category_name_to_id.get(cat_label, default_cat_id)
+
+        information_sources_store[source_id] = InformationSource(
+            id=source_id, name=name, url=url_str, category_name=cat_label
+        )
 
         # Crear también el canal RSS vinculado para que el procesamiento de alertas las encuentre
         channel_id = next_id("rss_channels")
         rss_channels_store[channel_id] = RSSChannel(
             id=channel_id,
             url=url_str,
-            category_id=default_cat_id,
+            category_id=assigned_cat_id,
             information_source_id=source_id
         )
 
@@ -543,19 +553,18 @@ async def periodic_news_update():
             #noticias = procesar_todas_las_fuentes_general(urls_actuales)
             noticias = await asyncio.to_thread(procesar_todas_las_fuentes_general, urls_actuales)
             nuevas = guardar_noticias(noticias)
-            print(f"Backend: Procesadas {len(noticias)} noticias globales ({nuevas} nuevas).", flush=True)
 
             stats_id = 1
             current_stats = stats_store.get(stats_id)
             if current_stats:
                 cat_counts = {sin_tildes(m.name).upper(): 0.0 for m in current_stats.metrics if not m.name.startswith("DAY_")}
-                print(f"Backend: Initial cat_counts for update: {cat_counts}", flush=True)
+                #print(f"Backend: Initial cat_counts for update: {cat_counts}", flush=True)
 
                 for noticia in noticias:
                     cat_name = sin_tildes(str(noticia.get("categoria") or "SOCIEDAD")).upper()
                     if cat_name in cat_counts:
                         cat_counts[cat_name] += 1.0
-                print(f"Backend: cat_counts after processing news: {cat_counts}", flush=True)
+                #print(f"Backend: cat_counts after processing news: {cat_counts}", flush=True)
 
                 today_key = f"DAY_{datetime.now().weekday()}"
 
@@ -567,7 +576,7 @@ async def periodic_news_update():
                         m.value = cat_counts.get(sin_tildes(m.name).upper(), 0.0)
 
                 stats_store[stats_id] = current_stats
-                print(f"Backend: stats_store[1] metrics after update: {stats_store.get(1).metrics}", flush=True)
+                #print(f"Backend: stats_store[1] metrics after update: {stats_store.get(1).metrics}", flush=True)
 
             now = datetime.now()
             for alert_id, alert in alerts_store.items():
@@ -1329,7 +1338,24 @@ def delete_category(category_id: int, _: UserInDB = Depends(get_current_user)) -
     tags=["information-sources"],
 )
 def list_information_sources(_: UserInDB = Depends(get_current_user)) -> List[InformationSource]:
-    return list(information_sources_store.values())
+    enriched_sources = []
+    for src in information_sources_store.values():
+        # Buscamos el canal asociado para obtener la categoría actual
+        channel = next((c for c in rss_channels_store.values() if c.information_source_id == src.id), None)
+        cat_name = "Sin categoría"
+        if channel:
+            category = categories_store.get(channel.category_id)
+            if category:
+                cat_name = category.name
+        
+        enriched_src = InformationSource(
+            id=src.id,
+            name=src.name,
+            url=src.url,
+            category_name=cat_name
+        )
+        enriched_sources.append(enriched_src)
+    return enriched_sources
 
 
 @app.post(
@@ -1343,15 +1369,25 @@ def create_information_source(
     _: UserInDB = Depends(get_current_user),
 ) -> InformationSource:
     source_id = next_id("information_sources")
-    source = InformationSource(id=source_id, **payload.model_dump())
+    
+    # Si no se especifica categoría, usamos la primera disponible
+    cat_id = payload.category_id or (list(categories_store.keys())[0] if categories_store else 1)
+    ensure_category_exists(cat_id)
+    cat = categories_store.get(cat_id)
+    
+    source = InformationSource(
+        id=source_id, 
+        name=payload.name, 
+        url=payload.url,
+        category_name=cat.name if cat else "Sin categoría"
+    )
     information_sources_store[source_id] = source
 
     channel_id = next_id("rss_channels")
-    default_cat_id = list(categories_store.keys())[0] if categories_store else 1
     rss_channels_store[channel_id] = RSSChannel(
         id=channel_id,
         url=source.url,
-        category_id=default_cat_id,
+        category_id=cat_id,
         information_source_id=source_id
     )
 
