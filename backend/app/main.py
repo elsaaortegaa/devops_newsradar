@@ -130,8 +130,8 @@ class AlertUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=200)
     descriptors: Optional[List[str]] = None
     categories: Optional[List[AlertCategoryItem]] = None
-    rss_channels_ids: List[str] = Field(default_factory=list)
-    information_sources_ids: List[str] = Field(default_factory=list)
+    rss_channels_ids: Optional[List[str]] = None
+    information_sources_ids: Optional[List[str]] = None
     cron_expression: Optional[str] = Field(None, min_length=1, max_length=120)
 
 
@@ -655,11 +655,10 @@ def register(payload: UserCreate, background_tasks: BackgroundTasks) -> User:
 
     ensure_role_ids_exist(payload.role_ids)
 
-    data = payload.model_dump()
-    data["password"] = hash_password(data["password"])
-
     user_id = next_id("users")
-    user_db = UserInDB(id=user_id, **data)
+    user_data = payload.model_dump()
+    user_data["password"] = hash_password(payload.password)
+    user_db = UserInDB(id=user_id, **user_data)
     users_store[user_id] = user_db
 
     # Enviar correo de verificación (enunciado sección 3.1 – caducidad 24h)
@@ -1686,84 +1685,11 @@ def generar_sinonimos(
     if not sinonimos:
         sinonimos = obtener_sinonimos_ia(payload.keyword, category=category_context)
     
-    # 2. Si Datamuse falló (solo devolvió la keyword), usamos el diccionario estático local como último recurso
-    if len(sinonimos) <= 1:
-        sinonimos = _fallback_sinonimos_local(payload.keyword, category=category_context)
-
-    sinonimos = [s for s in sinonimos if s.lower() != payload.keyword.lower()]
-    return SinonymosResponse(sinonimos=[str(s) for s in sinonimos[:8]])
-
-
-def _fallback_sinonimos_local(keyword: str, category: Optional[str] = None) -> List[str]:
-    """
-    Genera sinónimos/términos relacionados de forma local cuando Anthropic no está disponible.
-    Usa un diccionario temático alineado con las categorías IPTC del enunciado.
-    No requiere conectividad externa.
-    """
-    kw = keyword.lower().strip()
-
-    TERMINOS: Dict[str, List[str]] = {
-        # Deporte
-        "fútbol":        ["balompié", "liga", "champions", "LaLiga", "gol", "partido", "primera división", "soccer"],
-        "baloncesto":    ["basket", "NBA", "ACB", "canasta", "triple", "mate", "pívot", "alero"],
-        "tenis":         ["raqueta", "Wimbledon", "Roland Garros", "US Open", "set", "match", "ace", "grand slam"],
-        "ciclismo":      ["vuelta", "tour", "giro", "etapa", "pelotón", "maillot", "escalador", "contrarreloj"],
-        "atletismo":     ["maratón", "sprint", "salto", "lanzamiento", "pista", "campo", "olímpico", "récord"],
-        "deporte":       ["competición", "atleta", "campeonato", "torneo", "juegos", "medalla", "entrenamiento", "selección"],
-        # Economía
-        "economía":      ["finanzas", "mercado", "bolsa", "PIB", "inflación", "deuda", "inversión", "crecimiento"],
-        "inflación":     ["IPC", "precios", "deflación", "euríbor", "coste de vida", "poder adquisitivo", "alza", "subida"],
-        "bolsa":         ["mercado", "cotización", "IBEX", "acciones", "inversión", "fondos", "valores", "trading"],
-        "vivienda":      ["inmobiliario", "hipoteca", "alquiler", "piso", "promotor", "euríbor", "metros", "obra nueva"],
-        "empleo":        ["trabajo", "desempleo", "paro", "ERTE", "contrato", "salario", "convenio", "laboral"],
-        # Política
-        "política":      ["gobierno", "congreso", "senado", "partido", "elecciones", "ley", "reforma", "ministro"],
-        "elecciones":    ["comicios", "votación", "urnas", "candidato", "campaña", "sufragio", "escaños", "votos"],
-        "gobierno":      ["ejecutivo", "Moncloa", "presidente", "coalición", "consejo de ministros", "decreto", "legislativo"],
-        # Tecnología
-        "inteligencia artificial": ["IA", "machine learning", "LLM", "ChatGPT", "deep learning", "algoritmo", "modelo", "GPT"],
-        "tecnología":    ["innovación", "digital", "software", "IA", "internet", "startup", "datos", "ciberseguridad"],
-        "ciberseguridad":["hacking", "malware", "phishing", "ransomware", "brecha", "datos", "privacidad", "ataque"],
-        "internet":      ["red", "web", "online", "digital", "conectividad", "banda ancha", "fibra", "5G"],
-        # Salud
-        "salud":         ["sanidad", "medicina", "hospital", "enfermedad", "tratamiento", "vacuna", "paciente", "médico"],
-        "pandemia":      ["epidemia", "brote", "contagio", "virus", "OMS", "cuarentena", "inmunidad", "confinamiento"],
-        "vacuna":        ["vacunación", "inmunización", "dosis", "refuerzo", "anticuerpos", "pauta", "inmunidad", "inoculación"],
-        "cáncer":        ["oncología", "tumor", "quimioterapia", "radioterapia", "diagnóstico", "metástasis", "biopsia"],
-        # Medioambiente
-        "clima":         ["cambio climático", "calentamiento", "temperatura", "emisiones", "CO2", "Acuerdo de París", "IPCC"],
-        "medioambiente": ["sostenibilidad", "ecología", "contaminación", "renovable", "biodiversidad", "verde", "huella"],
-        "energía":       ["renovable", "solar", "eólica", "nuclear", "gas", "petróleo", "electricidad", "transición"],
-        # Conflicto / Seguridad
-        "guerra":        ["conflicto", "armado", "ofensiva", "bélico", "tropas", "ejército", "bombardeo", "frente"],
-        "terrorismo":    ["atentado", "yihadismo", "célula", "radicalización", "extremismo", "ataque", "seguridad"],
-        # Cultura / Entretenimiento
-        "cultura":       ["arte", "música", "cine", "teatro", "literatura", "exposición", "festival", "patrimonio"],
-        "cine":          ["película", "film", "director", "actor", "Oscar", "festival", "estreno", "producción"],
-        "música":        ["concierto", "álbum", "artista", "banda", "gira", "canción", "festival", "disco"],
-        # Educación
-        "educación":     ["escuela", "universidad", "formación", "enseñanza", "alumnos", "profesores", "estudios", "academia"],
-        # Sociedad
-        "inmigración":   ["migración", "refugiados", "asilo", "fronteras", "extranjeros", "integración", "xenofobia"],
-        "igualdad":      ["feminismo", "género", "brecha salarial", "discriminación", "diversidad", "violencia", "derechos"],
-    }
-
-    # 1. Coincidencia exacta
-    if kw in TERMINOS:
-        return TERMINOS[kw]
-
-    # 2. Coincidencia parcial (la keyword está contenida en alguna clave o viceversa)
-    for key, vals in TERMINOS.items():
-        if kw in key or key in kw:
-            return vals
-
-    # 3. La keyword aparece como sinónimo de otra entrada
-
-    # 4. Si no hay coincidencias reales, devolvemos lista vacía para no ensuciar la UI
-    return []
-    for key, vals in TERMINOS.items():
-        if any(kw in v.lower() or v.lower() in kw for v in vals):
-            return [key] + [v for v in vals if v.lower() != kw]
-
-    # 4. Si no hay coincidencias reales, devolvemos lista vacía para no ensuciar la UI
-    return []
+    # Comprobación de calidad y filtrado dinámico
+    filtrados = [
+        str(s).lower() for s in sinonimos 
+        if s and str(s).lower() != payload.keyword.lower() 
+        and len(str(s)) > 1 
+        and str(s).replace(" ", "").isalpha()
+    ]
+    return SinonymosResponse(sinonimos=filtrados[:8])

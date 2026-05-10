@@ -221,26 +221,36 @@ def obtener_sinonimos_ia(keyword: str, category: Optional[str] = None) -> List[s
     """
     kw = keyword.lower().strip()
     cat_ctx = category.lower().strip() if category else ""
-    
+
     try:
-        # Intentamos obtener sinónimos (rel_syn) o términos relacionados (ml) 
-        # filtrando por temática (topics) para mantener el ámbito semántico
-        url = f"https://api.datamuse.com/words?ml={kw}&v=es&max=15"
+        # Usamos Datamuse con parámetros dinámicos. 
+        # ml (means like) proporciona la relación semántica más fuerte.
+        # Eliminamos v=es para permitir sinónimos multilingües (como inglés)
+        url = f"https://api.datamuse.com/words?ml={kw}&max=20"
         if cat_ctx:
-            url += f"&topics={cat_ctx}"
+            url += f"&topics={cat_ctx.replace(' ', '+')}"
             
         resp = requests.get(url, timeout=5)
         if resp.ok:
             data = resp.json()
             # Limpiamos resultados: solo palabras, sin la original, máximo 9 sugerencias
-            sinonimos = []
+            encontrados = []
             for item in data:
-                word = item['word'].lower()
-                if word != kw and word not in sinonimos and len(word) > 2:
-                    sinonimos.append(word)
-                if len(sinonimos) >= 9: break
-                
-            return [kw] + sinonimos if sinonimos else [kw]
+                word = item.get('word', '').lower()
+                score = item.get('score', 0)
+
+                # --- COMPROBACIÓN DINÁMICA DE CALIDAD ---
+                # 1. Bajamos el 'score' a 300 para ser más inclusivos con términos relacionados
+                #    especialmente al abrir la búsqueda a otros idiomas.
+                # 2. Filtramos términos que no sean alfabéticos (esto elimina automáticamente códigos como acad, ntis, nim).
+                #    Permitimos espacios para términos compuestos (ej: "gobierno local").
+                # 3. Bajamos la longitud a 2 para permitir siglas (IA, AI, etc.)
+                if (word != kw and word not in encontrados and score > 300 and 
+                    len(word) > 1 and word.replace(" ", "").isalpha()):
+                    encontrados.append(word)
+                if len(encontrados) >= 9: break
+            
+            return [kw] + encontrados
     except Exception as exc:
         print(f"[rss_engine] Error en generación dinámica por IA: {exc}")
     
@@ -264,11 +274,15 @@ def _tarea_procesar_fuente_rss(url: str, terminos_ia: List[str], categoria: str)
             resumen = limpiar_texto(resumen_raw)
             texto_rss = (titulo + " " + resumen).lower()
             
-            # Obtenemos contenido web para mejorar el filtrado
-            contenido_web = obtener_contenido_noticia(link)
-            texto_total = texto_rss + " " + contenido_web
+            # Optimización: Comprobar primero en el RSS (título/resumen)
+            # Solo si no hay match, intentamos obtener el contenido web (operación costosa)
+            match = any(re.search(rf"\b{re.escape(term)}\b", texto_rss, re.IGNORECASE) for term in terminos_ia)
+            
+            if not match:
+                contenido_web = obtener_contenido_noticia(link)
+                match = any(re.search(rf"\b{re.escape(term)}\b", contenido_web, re.IGNORECASE) for term in terminos_ia)
 
-            if any(re.search(rf"\b{re.escape(term)}\b", texto_total, re.IGNORECASE) for term in terminos_ia):
+            if match:
                 local_encontradas.append({
                     "titulo": titulo,
                     "link": link,

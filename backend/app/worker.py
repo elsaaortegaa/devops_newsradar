@@ -34,7 +34,7 @@ def iniciar_worker(intervalo_segundos: int = 300) -> None:
             noticias, terminos = procesar_rss_y_clasificar(
                 keyword="noticias",
                 categoria="General",
-                fuentes=FUENTES_DEFAULT[:3],  # solo 3 fuentes en modo demo
+                fuentes=list(FUENTES_DEFAULT.keys())[:3],  # solo 3 fuentes en modo demo
             )
             print(f"[worker] Ciclo finalizado. Noticias encontradas: {len(noticias)}")
         except Exception as exc:

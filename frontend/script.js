@@ -87,8 +87,9 @@ async function login() {
 
         if (res.ok) {
             localStorage.setItem("token", data.access_token);
+            localStorage.setItem("user_email", user);
 
-            // Como el backend no devuelve el ID en el login, lo buscamos en la lista de usuarios
+            // Buscamos los datos del usuario logueado para obtener su ID y Nombre
             try {
                 const usersRes = await fetch(`${API_URL}/users`, {
                     headers: { "Authorization": `Bearer ${data.access_token}` }
@@ -98,8 +99,8 @@ async function login() {
                 
                 if (currentUser) {
                     localStorage.setItem("user_id", currentUser.id);
-                    localStorage.setItem("nombre", currentUser.last_name); // Nombre real
-                    localStorage.setItem("user", currentUser.first_name); 
+                    localStorage.setItem("nombre", currentUser.last_name); 
+                    localStorage.setItem("user", currentUser.first_name);
                     iniciarApp();
                 }
             } catch (e) {
@@ -417,13 +418,20 @@ async function _generarSinonimos(keyword, category) {
             body: JSON.stringify({ keyword, category })
         });
 
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        if (!response.ok) {
+            console.warn("La API de sinónimos respondió con error:", response.status);
+            throw new Error("api_fail");
+        }
         const data = await response.json();
         const sinonimos = data.sinonimos || [];
 
         loadingEl.classList.add("hidden");
 
-        if (sinonimos.length === 0) throw new Error("sin resultados");
+        if (sinonimos.length === 0) {
+            errorEl.innerText = currentLang === 'en' ? "No related terms found." : "No se encontraron términos relacionados.";
+            errorEl.classList.remove("hidden");
+            return;
+        }
 
         chipsEl.style.display = "flex";
         sinonimos.forEach(sin => {
