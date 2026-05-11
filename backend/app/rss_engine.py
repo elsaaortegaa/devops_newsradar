@@ -220,6 +220,8 @@ def obtener_sinonimos_ia(keyword: str, category: Optional[str] = None) -> List[s
     Retorna siempre la palabra original más sus sinónimos.
     """
     kw = keyword.lower().strip()
+    if kw == "ia":
+        kw = "artificial intelligence"
     cat_ctx = category.lower().strip() if category else ""
 
     try:

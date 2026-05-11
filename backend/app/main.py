@@ -1040,8 +1040,57 @@ def create_user_alert(
             detail="Se ha alcanzado el límite máximo de 20 alertas por usuario",
         )
 
+    data = payload.model_dump()
+
+    if "descriptors" in data:
+        seen = set()
+        for d in data["descriptors"]:
+            d_norm = d.strip().lower()
+            if d_norm in seen:
+                raise HTTPException(status_code=422, detail="Descriptors con valores duplicados")
+            if d_norm:
+                seen.add(d_norm)
+            data["descriptors"] = [d.strip().lower() for d in data["descriptors"] if d.strip().lower()]
+
+    # Generar automáticamente sinónimos si hay menos de 3
+    if len(data["descriptors"]) < 3:
+
+        base_keyword = (
+            data["descriptors"][0]
+            if data["descriptors"]
+            else data["name"]
+        )
+
+        categoria = (
+            data["categories"][0]["label"]
+            if data["categories"]
+            else "General"
+        )
+
+        sinonimos = obtener_sinonimos_ia(base_keyword, categoria)
+
+        # eliminar duplicados, partir de los descriptors ya limpios del usuario
+        final_descriptors = list(data["descriptors"])
+        for s in sinonimos:
+            s = s.lower().strip()
+            if s and s not in final_descriptors:
+                final_descriptors.append(s)
+
+        # limitar entre 3 y 10
+        # garantizar mínimo 3
+        while len(final_descriptors) < 3:
+            final_descriptors.append(base_keyword)
+
+        # máximo 10
+        data["descriptors"] = final_descriptors[:10]
+
     alert_id = next_id("alerts")
-    alert = Alert(id=alert_id, user_id=user_id, **payload.model_dump())
+
+    alert = Alert(
+        id=alert_id,
+        user_id=user_id,
+        **data
+    )
     alerts_store[alert_id] = alert
     return alert
 

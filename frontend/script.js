@@ -550,8 +550,18 @@ async function confirmarYGuardarAlerta() {
     const freqValue = document.getElementById("alert-frequency-value")?.value || 1;
     const freqUnit  = document.getElementById("alert-frequency-unit")?.value || 'HOURS';
     const t = translations[currentLang] || translations.es;
+    /*"ia, robot" a "ia", "robot"*/
+    const descriptors = [
+        ...keyword
+            .split(",")
+            .map(d => d.trim().toLowerCase())
+            .filter(d => d !== ""),
+        ..._alertaDraft.sinonimosSeleccionados
+    ]
+    .filter(Boolean);
 
-    const descriptors = [keyword, ..._alertaDraft.sinonimosSeleccionados].filter(Boolean);
+    // eliminar duplicados
+    const uniqueDescriptors = [...new Set(descriptors)];
 
     // Construcción dinámica de expresión CRON basada en valor y unidad
     let cron = '0 0 * * *'; 
@@ -567,7 +577,7 @@ async function confirmarYGuardarAlerta() {
 
     const payload = {
         name: nombre,
-        descriptors: descriptors,
+        descriptors: uniqueDescriptors,
         categories: [{ code: categoria, label: categoria }],
         information_sources_ids: _alertaDraft.fuentesSeleccionadas.map(f => String(f.id)),
         cron_expression: cron
