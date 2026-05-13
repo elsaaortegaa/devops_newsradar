@@ -57,11 +57,11 @@ FUENTES_DEFAULT: Dict[str, str] = {
     "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/sociedad/portada": "Sociedad",
     "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/tecnologia/portada": "Ciencia y tecnología",
     "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/deportes/portada": "Deporte",
-    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/gente/portada": "Sociedad",
-    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/gastronomia": "Estilo de vida y ocio",
-    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/eps": "Estilo de vida y ocio",
-    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/elviajero": "Estilo de vida y ocio",
-    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/ideas": "Estilo de vida y ocio",
+    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/gente/portada": "Interés humano, animales, insólito",
+    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/gastronomia": "Estilo de vida y tiempo libre",
+    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/eps": "Estilo de vida y tiempo libre",
+    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/elviajero": "Estilo de vida y tiempo libre",
+    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/ideas": "Estilo de vida y tiempo libre",
     
     # ABC 7
     "https://www.abc.es/rss/2.0/espana/": "Política",
@@ -93,8 +93,8 @@ FUENTES_DEFAULT: Dict[str, str] = {
     "https://rss.elconfidencial.com/tags/otros/arte-6092/": "Artes, cultura, entretenimiento y medios",
     "https://rss.elconfidencial.com/tags/otros/cine-7354/": "Artes, cultura, entretenimiento y medios",
     "https://rss.alimente.elconfidencial.com/nutricion/": "Salud",
-    "https://rss.alimente.elconfidencial.com/gastronomia-y-cocina/": "Estilo de vida y ocio",
-    "https://rss.alimente.elconfidencial.com/recetas/": "Estilo de vida y ocio",
+    "https://rss.alimente.elconfidencial.com/gastronomia-y-cocina/": "Estilo de vida y tiempo libre",
+    "https://rss.alimente.elconfidencial.com/recetas/": "Estilo de vida y tiempo libre",
     "https://rss.elconfidencial.com/tags/temas/apps-9337/": "Ciencia y tecnología",
 
     # Marca (Deporte) 21
@@ -137,8 +137,16 @@ FUENTES_DEFAULT: Dict[str, str] = {
     "https://www.lavanguardia.com/rss/opinion.xml": "Política",
     "https://www.lavanguardia.com/rss/cultura.xml": "Artes, cultura, entretenimiento y medios",
     "https://www.lavanguardia.com/rss/gente.xml": "Artes, cultura, entretenimiento y medios",
-    "https://www.lavanguardia.com/rss/sucesos.xml": "Sociedad",
+    "https://www.lavanguardia.com/rss/sucesos.xml": "Policía y justicia",
     "https://www.lavanguardia.com/rss/participacion.xml": "Sociedad",
+    # Fuentes adicionales para cobertura total IPTC
+    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/internacional/portada": "Conflicto, guerra y paz",
+    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/educacion/portada": "Educación",
+    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/clima-y-medio-ambiente/portada": "Medio ambiente",
+    "https://www.abc.es/rss/2.0/sociedad/sucesos/": "Catástrofes y accidentes",
+    "https://www.abc.es/rss/2.0/sociedad/religion/": "Religión y culto",
+    "https://www.expansion.com/rss/economia/empleo.xml": "Mano de obra",
+    "https://www.eltiempo.es/noticias/feed": "Meteorología",
 
     # 20minutos 1
     "https://www.20minutos.es/rss/": "Sociedad",

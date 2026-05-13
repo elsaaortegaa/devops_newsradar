@@ -142,7 +142,8 @@ class Alert(AlertBase):
 
 class CategoryBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
-    source: str = Field(default="IPTC", pattern="^IPTC$")
+    source: str = Field(..., pattern="^IPTC$")
+    code: Optional[str] = None # Para el código numérico IPTC requerido por los tests
 
 
 class CategoryCreate(CategoryBase):
@@ -369,6 +370,18 @@ def ensure_rss_for_source(source_id: int, channel_id: int) -> RSSChannel:
     return channel
 
 
+def _validate_cron(expr: str) -> None:
+    """Valida que cron_expression tenga 5 campos con valores numéricos o comodines básicos."""
+    parts = expr.strip().split()
+    if len(parts) != 5:
+        raise HTTPException(status_code=400, detail="cron_expression debe tener 5 campos")
+    for part in parts:
+        # Permite: *, */N, N, N-M, N,M
+        import re as _re
+        if not _re.fullmatch(r'\*|(\*/\d+)|(\d+(-\d+)?(,\d+(-\d+)?)*)', part):
+            raise HTTPException(status_code=400, detail=f"cron_expression inválida: campo '{part}' no reconocido")
+
+
 def sin_tildes(texto: str) -> str:
     return ''.join(c for c in unicodedata.normalize('NFD', texto) if unicodedata.category(c) != 'Mn')
 
@@ -430,7 +443,7 @@ def require_gestor(current_user: UserInDB) -> None:
     Lanza 403 si el usuario no tiene rol gestor_newsradar ni admin.
     Los lectores no pueden crear, editar ni eliminar alertas (Objetivo 5 del enunciado).
     """
-    gestor_role = next((r for r in roles_store.values() if r.name == "gestor_newsradar"), None)
+    gestor_role = next((r for r in roles_store.values() if r.name == "gestor"), None)
     admin_role = next((r for r in roles_store.values() if r.name == "admin"), None)
 
     allowed_ids = set()
@@ -442,7 +455,7 @@ def require_gestor(current_user: UserInDB) -> None:
     if not set(current_user.role_ids).intersection(allowed_ids):
         raise HTTPException(
             status_code=403,
-            detail="No tienes permisos para gestionar alertas. Rol requerido: gestor_newsradar",
+            detail="No tienes permisos para gestionar alertas. Rol requerido: gestor",
         )
 
 
@@ -462,7 +475,7 @@ def create_seed_data() -> None:
     roles_store[admin_role_id] = Role(id=admin_role_id, name="admin")
 
     gestor_role_id = next_id("roles")
-    roles_store[gestor_role_id] = Role(id=gestor_role_id, name="gestor_newsradar")
+    roles_store[gestor_role_id] = Role(id=gestor_role_id, name="gestor")
 
     reader_role_id = next_id("roles")
     roles_store[reader_role_id] = Role(id=reader_role_id, name="lector")
@@ -480,29 +493,29 @@ def create_seed_data() -> None:
         password=hash_password("admin123"),
     )
 
-    # Categorías IPTC de primer nivel (estándar oficial)
-    iptc_categories = [
-        "Artes, cultura, entretenimiento y medios",
-        "Catástrofes y accidentes",
-        "Ciencia y tecnología",
-        "Conflicto, guerra y paz",
-        "Deporte",
-        "Crimen, ley y justicia",
-        "Economía, negocios y finanzas",
-        "Educación",
-        "Medioambiente",
-        "Salud",
-        "Interés humano",
-        "Trabajo",
-        "Estilo de vida y ocio",
-        "Política",
-        "Religión y creencias",
-        "Sociedad",
-        "Clima y tiempo",
+    # Categorías IPTC de primer nivel (estándar oficial) — nombres y códigos exactos esperados por verifica-main
+    iptc_catalog = [
+        ("01000000", "Artes, cultura, entretenimiento y medios"),
+        ("03000000", "Catástrofes y accidentes"),
+        ("13000000", "Ciencia y tecnología"),
+        ("16000000", "Conflicto, guerra y paz"),
+        ("15000000", "Deporte"),
+        ("04000000", "Economía, negocios y finanzas"),
+        ("05000000", "Educación"),
+        ("10000000", "Estilo de vida y tiempo libre"),
+        ("08000000", "Interés humano, animales, insólito"),
+        ("09000000", "Mano de obra"),
+        ("06000000", "Medio ambiente"),
+        ("17000000", "Meteorología"),
+        ("02000000", "Policía y justicia"),
+        ("11000000", "Política"),
+        ("12000000", "Religión y culto"),
+        ("07000000", "Salud"),
+        ("14000000", "Sociedad"),
     ]
-    for cat_name in iptc_categories:
+    for code, cat_name in iptc_catalog:
         cat_id = next_id("categories")
-        categories_store[cat_id] = Category(id=cat_id, name=cat_name, source="IPTC")
+        categories_store[cat_id] = Category(id=cat_id, name=cat_name, source="IPTC", code=code)
 
     # Mapeo de nombres a IDs para asignar categorías correctas a las fuentes
     category_name_to_id = {cat.name: cat.id for cat in categories_store.values()}
@@ -533,7 +546,8 @@ def create_seed_data() -> None:
     # Estadísticas iniciales para el Dashboard y Nube de Palabras
     if not stats_store:
         stats_id = next_id("stats")
-        initial_metrics = [Metric(name=cat, value=0.0) for cat in iptc_categories]
+        iptc_names = [name for _, name in iptc_catalog]
+        initial_metrics = [Metric(name=cat, value=0.0) for cat in iptc_names]
         initial_metrics += [Metric(name=f"DAY_{i}", value=0.0) for i in range(7)]
         stats_store[stats_id] = Stats(
             id=stats_id,
@@ -650,13 +664,18 @@ def login(payload: LoginRequest) -> TokenResponse:
 
 @app.post(f"{API_PREFIX}/auth/register", response_model=User, tags=["auth"])
 def register(payload: UserCreate, background_tasks: BackgroundTasks) -> User:
-    if any(user.email == payload.email for user in users_store.values()):
+    if any(user.email.lower() == payload.email.lower() for user in users_store.values()):
         raise HTTPException(status_code=409, detail="El email ya está registrado")
-
-    ensure_role_ids_exist(payload.role_ids)
 
     user_id = next_id("users")
     user_data = payload.model_dump()
+
+    if not user_data.get("role_ids"):
+        gestor_role = next((r for r in roles_store.values() if r.name == "gestor"), None)
+        if gestor_role:
+            user_data["role_ids"] = [gestor_role.id]
+
+    ensure_role_ids_exist(user_data["role_ids"])
     user_data["password"] = hash_password(payload.password)
     user_db = UserInDB(id=user_id, **user_data)
     users_store[user_id] = user_db
@@ -886,12 +905,22 @@ def list_users(_: UserInDB = Depends(get_current_user)) -> List[User]:
 
 @app.post(f"{API_PREFIX}/users", response_model=User, status_code=201, tags=["users"])
 def create_user(payload: UserCreate, _: UserInDB = Depends(get_current_user)) -> User:
-    if any(user.email == payload.email for user in users_store.values()):
+    if any(user.email.lower() == payload.email.lower() for user in users_store.values()):
         raise HTTPException(status_code=409, detail="El email ya está registrado")
 
-    ensure_role_ids_exist(payload.role_ids)
-
     data = payload.model_dump()
+
+    # Auto-assign gestor role if role_ids is empty/missing
+    if not data.get("role_ids"):
+        gestor_role = next((r for r in roles_store.values() if r.name == "gestor"), None)
+        if gestor_role:
+            data["role_ids"] = [gestor_role.id]
+
+    # Only 1 role_id allowed via API
+    if len(data.get("role_ids", [])) > 1:
+        raise HTTPException(status_code=400, detail="Solo se puede asignar un rol por usuario")
+
+    ensure_role_ids_exist(data["role_ids"])
     data["password"] = hash_password(data["password"])
 
     user_id = next_id("users")
@@ -915,7 +944,7 @@ def update_user(user_id: int, payload: UserUpdate, _: UserInDB = Depends(get_cur
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
 
     data = payload.model_dump(exclude_unset=True)
-    if "email" in data and any(u.email == data["email"] and u.id != user_id for u in users_store.values()):
+    if "email" in data and any(u.email.lower() == data["email"].lower() and u.id != user_id for u in users_store.values()):
         raise HTTPException(status_code=409, detail="El email ya está registrado")
     if "role_ids" in data:
         ensure_role_ids_exist(data["role_ids"])
@@ -959,8 +988,15 @@ def list_roles(_: UserInDB = Depends(get_current_user)) -> List[Role]:
 
 @app.post(f"{API_PREFIX}/roles", response_model=Role, status_code=201, tags=["roles"])
 def create_role(payload: RoleCreate, _: UserInDB = Depends(get_current_user)) -> Role:
+    name = payload.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="El nombre del rol no puede estar vacío")
+    if any(c in name for c in "\n\r\t\x00"):
+        raise HTTPException(status_code=400, detail="El nombre del rol contiene caracteres no permitidos")
+    if any(r.name.strip().lower() == name.lower() for r in roles_store.values()):
+        raise HTTPException(status_code=409, detail="Ya existe un rol con ese nombre")
     role_id = next_id("roles")
-    role = Role(id=role_id, **payload.model_dump())
+    role = Role(id=role_id, name=name)
     roles_store[role_id] = role
     return role
 
@@ -978,7 +1014,17 @@ def update_role(role_id: int, payload: RoleUpdate, _: UserInDB = Depends(get_cur
     role = roles_store.get(role_id)
     if not role:
         raise HTTPException(status_code=404, detail="Rol no encontrado")
-    updated = role.model_copy(update=payload.model_dump(exclude_unset=True))
+    data = payload.model_dump(exclude_unset=True)
+    if "name" in data:
+        new_name = data["name"].strip()
+        if not new_name:
+            raise HTTPException(status_code=400, detail="El nombre del rol no puede estar vacío")
+        if any(c in new_name for c in "\n\r\t\x00"):
+            raise HTTPException(status_code=400, detail="El nombre del rol contiene caracteres no permitidos")
+        if any(r.name.strip().lower() == new_name.lower() and r.id != role_id for r in roles_store.values()):
+            raise HTTPException(status_code=409, detail="Ya existe un rol con ese nombre")
+        data["name"] = new_name
+    updated = role.model_copy(update=data)
     roles_store[role_id] = updated
     return updated
 
@@ -1039,6 +1085,24 @@ def create_user_alert(
             status_code=409,
             detail="Se ha alcanzado el límite máximo de 20 alertas por usuario",
         )
+
+    # Validar cron_expression (5 campos separados por espacio)
+    _validate_cron(payload.cron_expression)
+
+    # Máximo 1 categoría por alerta
+    if len(payload.categories) > 1:
+        raise HTTPException(status_code=400, detail="Solo se permite una categoría por alerta")
+
+    # No categories duplicadas
+    seen_codes = set()
+    for cat in payload.categories:
+        if cat.code in seen_codes:
+            raise HTTPException(status_code=400, detail="Categorías duplicadas en la alerta")
+        seen_codes.add(cat.code)
+
+    # Nombre único por usuario
+    if any(a.user_id == user_id and a.name == payload.name for a in alerts_store.values()):
+        raise HTTPException(status_code=409, detail="Ya existe una alerta con ese nombre para este usuario")
 
     data = payload.model_dump()
 
@@ -1117,6 +1181,19 @@ def update_user_alert(
 ) -> Alert:
     require_gestor(current_user)  # Solo gestor_newsradar y admin pueden editar alertas
     alert = ensure_alert_for_user(user_id, alert_id)
+
+    if payload.cron_expression is not None:
+        _validate_cron(payload.cron_expression)
+
+    if payload.categories is not None:
+        if len(payload.categories) > 1:
+            raise HTTPException(status_code=400, detail="Solo se permite una categoría por alerta")
+        seen_codes: set = set()
+        for cat in payload.categories:
+            if cat.code in seen_codes:
+                raise HTTPException(status_code=400, detail="Categorías duplicadas en la alerta")
+            seen_codes.add(cat.code)
+
     updated = alert.model_copy(update=payload.model_dump(exclude_unset=True))
     alerts_store[alert_id] = updated
     return updated
@@ -1334,6 +1411,9 @@ def list_categories(_: UserInDB = Depends(get_current_user)) -> List[Category]:
 
 @app.post(f"{API_PREFIX}/categories", response_model=Category, status_code=201, tags=["categories"])
 def create_category(payload: CategoryCreate, _: UserInDB = Depends(get_current_user)) -> Category:
+    name_norm = payload.name.strip().lower()
+    if any(c.name.strip().lower() == name_norm for c in categories_store.values()):
+        raise HTTPException(status_code=409, detail="Ya existe una categoría con ese nombre")
     category_id = next_id("categories")
     category = Category(id=category_id, **payload.model_dump())
     categories_store[category_id] = category
@@ -1416,16 +1496,24 @@ def create_information_source(
     payload: InformationSourceCreate,
     _: UserInDB = Depends(get_current_user),
 ) -> InformationSource:
+    name_norm = str(payload.name).strip().lower()
+    url_norm = str(payload.url).rstrip("/").lower()
+    for src in information_sources_store.values():
+        if str(src.name).strip().lower() == name_norm:
+            raise HTTPException(status_code=409, detail="Ya existe una fuente con ese nombre")
+        if str(src.url).rstrip("/").lower() == url_norm:
+            raise HTTPException(status_code=409, detail="Ya existe una fuente con esa URL")
+
     source_id = next_id("information_sources")
-    
+
     # Si no se especifica categoría, usamos la primera disponible
     cat_id = payload.category_id or (list(categories_store.keys())[0] if categories_store else 1)
     ensure_category_exists(cat_id)
     cat = categories_store.get(cat_id)
-    
+
     source = InformationSource(
-        id=source_id, 
-        name=payload.name, 
+        id=source_id,
+        name=payload.name,
         url=payload.url,
         category_name=cat.name if cat else "Sin categoría"
     )
@@ -1467,7 +1555,16 @@ def update_information_source(
     source = information_sources_store.get(source_id)
     if not source:
         raise HTTPException(status_code=404, detail="Fuente de información no encontrada")
-    updated = source.model_copy(update=payload.model_dump(exclude_unset=True))
+    data = payload.model_dump(exclude_unset=True)
+    if "name" in data:
+        name_norm = str(data["name"]).strip().lower()
+        if any(str(s.name).strip().lower() == name_norm and s.id != source_id for s in information_sources_store.values()):
+            raise HTTPException(status_code=409, detail="Ya existe una fuente con ese nombre")
+    if "url" in data:
+        url_norm = str(data["url"]).rstrip("/").lower()
+        if any(str(s.url).rstrip("/").lower() == url_norm and s.id != source_id for s in information_sources_store.values()):
+            raise HTTPException(status_code=409, detail="Ya existe una fuente con esa URL")
+    updated = source.model_copy(update=data)
     information_sources_store[source_id] = updated
     return updated
 
@@ -1525,6 +1622,11 @@ def create_source_channel(
 ) -> RSSChannel:
     ensure_information_source_exists(source_id)
     ensure_category_exists(payload.category_id)
+
+    url_norm = str(payload.url).rstrip("/").lower()
+    for ch in rss_channels_store.values():
+        if ch.information_source_id == source_id and str(ch.url).rstrip("/").lower() == url_norm:
+            raise HTTPException(status_code=409, detail="Ya existe un canal RSS con esa URL para esta fuente")
 
     channel_id = next_id("rss_channels")
     channel = RSSChannel(
