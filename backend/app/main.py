@@ -220,7 +220,6 @@ class InformationSourceUpdate(BaseModel):
 
 class InformationSource(InformationSourceBase):
     id: int
-    category_name: str = ""
 
 
 class RSSChannelBase(BaseModel):
@@ -538,7 +537,7 @@ def create_seed_data() -> None:
         assigned_cat_id = category_name_to_id.get(cat_label, default_cat_id)
 
         information_sources_store[source_id] = InformationSource(
-            id=source_id, name=name, url=url_str, category_name=cat_label
+            id=source_id, name=name, url=url_str
         )
 
         # Crear también el canal RSS vinculado para que el procesamiento de alertas las encuentre
@@ -1127,7 +1126,12 @@ def create_user_alert(
         seen_codes.add(cat.code)
 
     # Nombre único por usuario
-    if any(a.user_id == user_id and a.name == payload.name for a in alerts_store.values()):
+    normalized_name = payload.name.strip().lower()
+
+    if any(
+        a.user_id == user_id and a.name.strip().lower() == normalized_name
+        for a in alerts_store.values()
+    ):
         raise HTTPException(status_code=409, detail="Ya existe una alerta con ese nombre para este usuario")
 
     data = payload.model_dump()
@@ -1176,6 +1180,7 @@ def create_user_alert(
 
     alert_id = next_id("alerts")
 
+    data["name"] = payload.name.strip()
     alert = Alert(
         id=alert_id,
         user_id=user_id,
@@ -1510,8 +1515,7 @@ def list_information_sources(_: UserInDB = Depends(get_current_user)) -> List[In
         enriched_src = InformationSource(
             id=src.id,
             name=src.name,
-            url=src.url,
-            category_name=cat_name
+            url=src.url
         )
         enriched_sources.append(enriched_src)
     return enriched_sources
@@ -1545,8 +1549,7 @@ def create_information_source(
     source = InformationSource(
         id=source_id,
         name=payload.name,
-        url=payload.url,
-        category_name=cat.name if cat else "Sin categoría"
+        url=payload.url
     )
     information_sources_store[source_id] = source
 
