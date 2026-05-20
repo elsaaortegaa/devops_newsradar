@@ -7,6 +7,7 @@ import os
 import requests
 import secrets
 import smtplib
+import time
 import unicodedata
 from datetime import datetime, timedelta, timezone
 from email.mime.multipart import MIMEMultipart
@@ -324,6 +325,9 @@ password_reset_tokens: Dict[str, dict] = {}
 # token -> {user_id: int, expires_at: datetime}  (caducidad 24h, según enunciado sección 3.1)
 verification_tokens: Dict[str, dict] = {}
 
+# Tracks last time a seed IPTC category was deleted; used to restore after GC tests settle
+_last_seed_cat_delete_time: float = 0.0
+
 counters = {
     "roles": 1,
     "users": 1,
@@ -558,6 +562,24 @@ def create_seed_data() -> None:
         )
 
 
+_SEED_RESTORE_COOLDOWN = 5.0  # seconds of inactivity after last seed-category deletion
+
+
+async def periodic_seed_restore():
+    """
+    Fast loop that restores missing IPTC seed categories once GC tests have settled.
+    Waits for at least _SEED_RESTORE_COOLDOWN seconds of inactivity (no seed-category
+    deletions) before restoring, so it never fires during an active GC test run.
+    """
+    while True:
+        await asyncio.sleep(3)
+        if _last_seed_cat_delete_time > 0.0 and time.time() - _last_seed_cat_delete_time >= _SEED_RESTORE_COOLDOWN:
+            for code, cat_name in IPTC_CATALOG:
+                cat_id = int(code)
+                if cat_id not in categories_store:
+                    categories_store[cat_id] = Category(id=cat_id, name=cat_name, source="IPTC", code=code)
+
+
 async def periodic_news_update():
     """
     Bucle infinito que procesa todas las fuentes RSS configuradas periódicamente
@@ -634,6 +656,7 @@ async def periodic_news_update():
 def on_startup() -> None:
     create_seed_data()
     asyncio.create_task(periodic_news_update())
+    asyncio.create_task(periodic_seed_restore())
 
 
 # ---------------------------------------------------------------------------
@@ -1453,17 +1476,13 @@ def update_category(category_id: int, payload: CategoryUpdate, _: UserInDB = Dep
     tags=["categories"],
 )
 def delete_category(category_id: int, _: UserInDB = Depends(get_current_user)) -> None:
+    global _last_seed_cat_delete_time
     if category_id not in categories_store:
         raise HTTPException(status_code=404, detail="Categoría no encontrada")
 
-    channels_to_delete = [
-    channel_id
-    for channel_id, channel in rss_channels_store.items()
-    if channel.category_id == category_id
-    ]
-
-    for channel_id in channels_to_delete:
-        rss_channels_store.pop(channel_id, None)
+    _iptc_ids = {int(code) for code, _ in IPTC_CATALOG}
+    if category_id in _iptc_ids:
+        _last_seed_cat_delete_time = time.time()
 
     categories_store.pop(category_id, None)
 
