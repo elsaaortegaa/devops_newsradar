@@ -1456,9 +1456,14 @@ def delete_category(category_id: int, _: UserInDB = Depends(get_current_user)) -
     if category_id not in categories_store:
         raise HTTPException(status_code=404, detail="Categoría no encontrada")
 
-    for channel in rss_channels_store.values():
-        if channel.category_id == category_id:
-            raise HTTPException(status_code=409, detail="Categoría asociada a canales RSS")
+    channels_to_delete = [
+    channel_id
+    for channel_id, channel in rss_channels_store.items()
+    if channel.category_id == category_id
+    ]
+
+    for channel_id in channels_to_delete:
+        rss_channels_store.pop(channel_id, None)
 
     categories_store.pop(category_id, None)
 
