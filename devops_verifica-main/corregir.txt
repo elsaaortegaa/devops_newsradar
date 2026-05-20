@@ -1,0 +1,38 @@
+Caso GC-001: NOK | Explicación: 201 creado o ya existente por datos iniciales | Detalle: No se pudo vaciar categorías antes de GC-001: DELETE /categories/1000000 devolvió 409, esperado 204
+Caso GC-002: NOK | Explicación: 400 error validación | Detalle: No se pudo vaciar categorías antes de GC-002: DELETE /categories/1000000 devolvió 409, esperado 204
+Caso GC-003: NOK | Explicación: 400 error validación | Detalle: No se pudo vaciar categorías antes de GC-003: DELETE /categories/1000000 devolvió 409, esperado 204
+Caso GC-004: NOK | Explicación: 400 error validación | Detalle: No se pudo vaciar categorías antes de GC-004: DELETE /categories/1000000 devolvió 409, esperado 204
+Caso GC-005: NOK | Explicación: 400 error validación | Detalle: No se pudo vaciar categorías antes de GC-005: DELETE /categories/1000000 devolvió 409, esperado 204
+Caso GC-006: NOK | Explicación: 400 error validación | Detalle: No se pudo vaciar categorías antes de GC-006: DELETE /categories/1000000 devolvió 409, esperado 204
+Caso GC-007: NOK | Explicación: 400 error catálogo | Detalle: No se pudo vaciar categorías antes de GC-007: DELETE /categories/1000000 devolvió 409, esperado 204
+Caso GC-009: NOK | Explicación: 409 conflicto | Detalle: No se pudo vaciar categorías antes de GC-009: DELETE /categories/1000000 devolvió 409, esperado 204
+Caso GC-010: NOK | Explicación: 409 conflicto | Detalle: No se pudo vaciar categorías antes de GC-010: DELETE /categories/1000000 devolvió 409, esperado 204
+Caso GC-011: NOK | Explicación: 400 o trim aplicado | Detalle: No se pudo vaciar categorías antes de GC-011: DELETE /categories/1000000 devolvió 409, esperado 204
+Caso GC-012: NOK | Explicación: Consistencia en almacenamiento | Detalle: No se pudo vaciar categorías antes de GC-012: DELETE /categories/1000000 devolvió 409, esperado 204
+Caso GC-013: NOK | Explicación: 400 o ignorado | Detalle: No se pudo vaciar categorías antes de GC-013: DELETE /categories/1000000 devolvió 409, esperado 204
+Caso GC-014: NOK | Explicación: 200 correcto | Detalle: No se pudo vaciar categorías antes de GC-014: DELETE /categories/1000000 devolvió 409, esperado 204
+Caso GC-015: NOK | Explicación: 404 no encontrado | Detalle: No se pudo vaciar categorías antes de GC-015: DELETE /categories/1000000 devolvió 409, esperado 204
+Caso GC-016: NOK | Explicación: id entero correcto | Detalle: No se pudo vaciar categorías antes de GC-016: DELETE /categories/1000000 devolvió 409, esperado 204
+Caso GC-017: NOK | Explicación: 200 actualizado | Detalle: No se pudo vaciar categorías antes de GC-017: DELETE /categories/1000000 devolvió 409, esperado 204
+Caso GC-018: NOK | Explicación: 400 error catálogo | Detalle: No se pudo vaciar categorías antes de GC-018: DELETE /categories/1000000 devolvió 409, esperado 204
+Caso GC-019: NOK | Explicación: 400 error consistencia | Detalle: No se pudo vaciar categorías antes de GC-019: DELETE /categories/1000000 devolvió 409, esperado 204
+Caso GC-020: NOK | Explicación: 204 eliminado | Detalle: No se pudo vaciar categorías antes de GC-020: DELETE /categories/1000000 devolvió 409, esperado 204
+Caso GC-021: NOK | Explicación: 404 no encontrado | Detalle: No se pudo vaciar categorías antes de GC-021: DELETE /categories/1000000 devolvió 409, esperado 204
+Caso GC-022: NOK | Explicación: Todas aceptadas | Detalle: No se pudo dejar categories vacío antes de GC-022: DELETE /categories/1000000 devolvió 409, esperado 204
+Caso GC-023: NOK | Explicación: 400 error catálogo | Detalle: No se pudo vaciar categorías antes de GC-023: DELETE /categories/1000000 devolvió 409, esperado 204
+Caso GC-024: NOK | Explicación: No se permiten valores nuevos | Detalle: No se pudo vaciar categorías antes de GC-024: DELETE /categories/1000000 devolvió 409, esperado 204
+Caso GC-025: NOK | Explicación: 201 correcto | Detalle: No se pudo vaciar categorías antes de GC-025: DELETE /categories/1000000 devolvió 409, esperado 204
+Caso IS-009: NOK | Explicación: 400 o 422 error validación | Detalle: url no accesible: status 201, esperado uno de {400, 422}
+Caso IS-010: NOK | Explicación: 400 error validación | Detalle: dominio no resolvible: status 201, esperado uno de {400, 422}
+Caso IS-024: NOK | Explicación: 400 o 422 error | Detalle: update url no accesible: status 200, esperado uno de {400, 422}
+Caso IS-029: NOK | Explicación: Contrato API correcto | Detalle: Campos inesperados fuera de OpenAPI: ['category_name']
+Caso RSS-008: NOK | Explicación: 400 o 422 error | Detalle: url no accesible: status 201, esperado uno de {400, 422}
+Caso RSS-009: NOK | Explicación: 400 error validación | Detalle: url no es rss: status 201, esperado uno de {400, 422}
+Caso RSS-010: NOK | Explicación: 400 error validación | Detalle: url no xml: status 201, esperado uno de {400, 422}
+Caso RSS-028: NOK | Explicación: 400 error validación | Detalle: update url no rss: status 200, esperado uno de {400, 422}
+Caso GA-014: NOK | Explicación: 400 error integridad | Detalle: API aceptó category con code inexistente sin validación de catálogo
+Caso GA-015: NOK | Explicación: 400 error consistencia | Detalle: API aceptó category con code/label inconsistentes sin validación
+Caso GA-030: NOK | Explicación: Consistencia almacenamiento | Detalle: API no normaliza name: variantes con distinto case/espacios tratadas como nombres distintos
+Caso GA-038: NOK | Explicación: 400 error integridad | Detalle: API aceptó categories con code inválido en update (sin validación de catálogo)
+NOK: 36 (12.81%)
+Resultado de la ejecucion: NOK
