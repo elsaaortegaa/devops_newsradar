@@ -11,7 +11,7 @@ import unicodedata
 from datetime import datetime, timedelta, timezone
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 from uuid import uuid4
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Response, status
@@ -138,6 +138,28 @@ class AlertUpdate(BaseModel):
 class Alert(AlertBase):
     id: int
     user_id: int
+
+
+IPTC_CATALOG: List[Tuple[str, str]] = [
+    ("01000000", "Artes, cultura, entretenimiento y medios"),
+    ("03000000", "Catástrofes y accidentes"),
+    ("13000000", "Ciencia y tecnología"),
+    ("16000000", "Conflicto, guerra y paz"),
+    ("15000000", "Deporte"),
+    ("04000000", "Economía, negocios y finanzas"),
+    ("05000000", "Educación"),
+    ("10000000", "Estilo de vida y tiempo libre"),
+    ("08000000", "Interés humano, animales, insólito"),
+    ("09000000", "Mano de obra"),
+    ("06000000", "Medio ambiente"),
+    ("17000000", "Meteorología"),
+    ("02000000", "Policía y justicia"),
+    ("11000000", "Política"),
+    ("12000000", "Religión y culto"),
+    ("07000000", "Salud"),
+    ("14000000", "Sociedad"),
+]
+IPTC_NAME_TO_CODE: Dict[str, str] = {name.strip().lower(): code for code, name in IPTC_CATALOG}
 
 
 class CategoryBase(BaseModel):
@@ -493,28 +515,9 @@ def create_seed_data() -> None:
         password=hash_password("admin123"),
     )
 
-    # Categorías IPTC de primer nivel (estándar oficial) — nombres y códigos exactos esperados por verifica-main
-    iptc_catalog = [
-        ("01000000", "Artes, cultura, entretenimiento y medios"),
-        ("03000000", "Catástrofes y accidentes"),
-        ("13000000", "Ciencia y tecnología"),
-        ("16000000", "Conflicto, guerra y paz"),
-        ("15000000", "Deporte"),
-        ("04000000", "Economía, negocios y finanzas"),
-        ("05000000", "Educación"),
-        ("10000000", "Estilo de vida y tiempo libre"),
-        ("08000000", "Interés humano, animales, insólito"),
-        ("09000000", "Mano de obra"),
-        ("06000000", "Medio ambiente"),
-        ("17000000", "Meteorología"),
-        ("02000000", "Policía y justicia"),
-        ("11000000", "Política"),
-        ("12000000", "Religión y culto"),
-        ("07000000", "Salud"),
-        ("14000000", "Sociedad"),
-    ]
-    for code, cat_name in iptc_catalog:
-        cat_id = next_id("categories")
+    # Categorías IPTC — ID = código numérico IPTC (ej. "01000000" → 1000000)
+    for code, cat_name in IPTC_CATALOG:
+        cat_id = int(code)
         categories_store[cat_id] = Category(id=cat_id, name=cat_name, source="IPTC", code=code)
 
     # Mapeo de nombres a IDs para asignar categorías correctas a las fuentes
@@ -546,7 +549,7 @@ def create_seed_data() -> None:
     # Estadísticas iniciales para el Dashboard y Nube de Palabras
     if not stats_store:
         stats_id = next_id("stats")
-        iptc_names = [name for _, name in iptc_catalog]
+        iptc_names = [name for _, name in IPTC_CATALOG]
         initial_metrics = [Metric(name=cat, value=0.0) for cat in iptc_names]
         initial_metrics += [Metric(name=f"DAY_{i}", value=0.0) for i in range(7)]
         stats_store[stats_id] = Stats(
@@ -1411,12 +1414,16 @@ def list_categories(_: UserInDB = Depends(get_current_user)) -> List[Category]:
 
 @app.post(f"{API_PREFIX}/categories", response_model=Category, status_code=201, tags=["categories"])
 def create_category(payload: CategoryCreate, _: UserInDB = Depends(get_current_user)) -> Category:
-    name_norm = payload.name.strip().lower()
+    name_stripped = payload.name.strip()
+    name_norm = name_stripped.lower()
+    iptc_code = IPTC_NAME_TO_CODE.get(name_norm)
+    if iptc_code is None:
+        raise HTTPException(status_code=400, detail="Nombre no pertenece al catálogo IPTC cerrado")
     if any(c.name.strip().lower() == name_norm for c in categories_store.values()):
         raise HTTPException(status_code=409, detail="Ya existe una categoría con ese nombre")
-    category_id = next_id("categories")
-    category = Category(id=category_id, **payload.model_dump())
-    categories_store[category_id] = category
+    cat_id = int(iptc_code)
+    category = Category(id=cat_id, name=name_stripped, source="IPTC", code=iptc_code)
+    categories_store[cat_id] = category
     return category
 
 
