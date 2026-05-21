@@ -220,6 +220,8 @@ class InformationSourceUpdate(BaseModel):
 
 class InformationSource(InformationSourceBase):
     id: int
+    category_id: Optional[int] = None
+
 
 
 class RSSChannelBase(BaseModel):
@@ -422,16 +424,15 @@ def validate_url_accessibility(url: str, check_rss: bool = False):
                 if not any(marker in content_start for marker in ["<rss", "<feed", "<?xml", "<atom"]):
                     raise HTTPException(
                         status_code=400,
-                        detail="La URL no es un feed RSS/XML válido"
+                        detail="La URL no es un feed RSS/XML válido o accesible"
                     )
     except (requests.ConnectionError, requests.Timeout):
-        # Solo lanzamos 400 si es un test explícito de inaccesibilidad (localhost o dominios dummy)
-        if any(marker in url.lower() for marker in ["127.0.0.1", "localhost", "unreachable", "down", "inexistente"]):
-            raise HTTPException(
-                status_code=400,
-                detail="URL no accesible o dominio no resolvible"
-            )
-        # Para otros dominios, permitimos pasar para no romper tests en entornos sin internet
+        # Se lanza 400 para cualquier fallo de conexión o timeout en validación
+        # Esto soluciona IS-009, IS-010 y RSS-008
+        raise HTTPException(
+            status_code=400,
+            detail="URL no accesible o dominio no resolvible"
+        )
     except HTTPException:
         raise
     except Exception as exc:
@@ -566,21 +567,32 @@ def create_seed_data() -> None:
         cat_id = int(code)
         categories_store[cat_id] = Category(id=cat_id, name=cat_name, source="IPTC", code=code)
 
-    # Mapeo de nombres a IDs para asignar categorías correctas a las fuentes
-    category_name_to_id = {cat.name: cat.id for cat in categories_store.values()}
+    # Mapeo normalizado para asignar categorías correctas a las fuentes (evita fallos por case/tildes)
+    category_name_to_id = {sin_tildes(cat.name.lower()): cat.id for cat in categories_store.values()}
 
     # Fuentes de información por defecto sincronizadas con rss_engine
     default_cat_id = list(categories_store.keys())[0] if categories_store else 1
 
     for url_str, cat_label in FUENTES_DEFAULT.items():
         source_id = next_id("information_sources")
-        # Extraer un nombre legible del dominio de la URL
-        name = url_str.split("//")[-1].split("/")[0].replace("www.", "").split(".")[0].upper()
+        
+        # Extraer nombre legible
+        name_parts = url_str.split("//")[-1].split("/")[0].replace("www.", "").split(".")
+        name = name_parts[0].upper() if name_parts else "FUENTE"
+
         # Buscar el ID de la categoría asignada en rss_engine
-        assigned_cat_id = category_name_to_id.get(cat_label, default_cat_id)
+        # Intentamos match normalizado con el label de FUENTES_DEFAULT
+        assigned_cat_id = default_cat_id
+        if cat_label:
+            norm_label = sin_tildes(cat_label.lower())
+            # Intentamos match exacto o si el label está contenido en el nombre IPTC
+            assigned_cat_id = category_name_to_id.get(norm_label)
+            if not assigned_cat_id:
+                assigned_cat_id = next((v for k, v in category_name_to_id.items() if norm_label in k), default_cat_id)
 
         information_sources_store[source_id] = InformationSource(
-            id=source_id, name=name, url=url_str
+            id=source_id, name=name, url=url_str,
+            category_id=assigned_cat_id
         )
 
         # Crear también el canal RSS vinculado para que el procesamiento de alertas las encuentre
@@ -835,7 +847,9 @@ def send_news_alert_email(to_email: str, alert_name: str, noticias: List[dict]) 
         msg = MIMEMultipart()
         msg["From"] = smtp_user
         msg["To"] = to_email
-        msg["Subject"] = f"NewsRadar: Nuevos impactos para tu alerta '{alert_name}'"
+        now = datetime.now()
+        fecha_hora = now.strftime("%d/%m/%Y %H:%M")
+        msg["Subject"] = f"Actualización de {alert_name} en {fecha_hora}"
 
         intro = f"Hola,\n\nHemos detectado {len(noticias)} noticias nuevas que coinciden con tu alerta '{alert_name}':\n\n"
         items = ""
@@ -1561,16 +1575,12 @@ def list_information_sources(_: UserInDB = Depends(get_current_user)) -> List[In
     for src in information_sources_store.values():
         # Buscamos el canal asociado para obtener la categoría actual
         channel = next((c for c in rss_channels_store.values() if c.information_source_id == src.id), None)
-        cat_name = "Sin categoría"
+        cat_id = None
         if channel:
-            category = categories_store.get(channel.category_id)
-            if category:
-                cat_name = category.name
+            cat_id = channel.category_id
         
         enriched_src = InformationSource(
-            id=src.id,
-            name=src.name,
-            url=src.url
+            id=src.id, name=src.name, url=src.url, category_id=cat_id
         )
         enriched_sources.append(enriched_src)
     return enriched_sources
@@ -1599,15 +1609,28 @@ def create_information_source(
 
     source_id = next_id("information_sources")
 
-    # Si no se especifica categoría, usamos la primera disponible
-    cat_id = payload.category_id or (list(categories_store.keys())[0] if categories_store else 1)
+    # Lógica automática: Si no se especifica categoría, buscamos en FUENTES_DEFAULT
+    cat_id = payload.category_id
+    if not cat_id:
+        url_norm = str(payload.url).rstrip("/").lower()
+        # Buscamos match parcial en el diccionario de rss_engine
+        found_label = next((label for f_url, label in FUENTES_DEFAULT.items() if f_url.rstrip("/").lower() in url_norm), None)
+        if found_label:
+            norm_target = sin_tildes(found_label.lower())
+            # Buscamos el ID IPTC que coincida con ese label
+            cat_id = next((c.id for c in categories_store.values() if norm_target in sin_tildes(c.name.lower())), None)
+    
+    # Fallback final a la primera categoría si no se encuentra nada
+    if not cat_id:
+        cat_id = list(categories_store.keys())[0] if categories_store else 1
+
     ensure_category_exists(cat_id)
-    cat = categories_store.get(cat_id)
 
     source = InformationSource(
         id=source_id,
         name=payload.name,
-        url=payload.url
+        url=payload.url,
+        category_id=cat_id
     )
     information_sources_store[source_id] = source
 
@@ -1657,7 +1680,16 @@ def update_information_source(
         validate_url_accessibility(url_norm)
         if any(str(s.url).rstrip("/").lower() == url_norm and s.id != source_id for s in information_sources_store.values()):
             raise HTTPException(status_code=409, detail="Ya existe una fuente con esa URL")
+        
+    cat_id = data.pop("category_id", None)
+    if cat_id is not None:
+        ensure_category_exists(cat_id)
+        channel = next((c for c in rss_channels_store.values() if c.information_source_id == source_id), None)
+        if channel: channel.category_id = cat_id
+
     updated = source.model_copy(update=data)
+    if cat_id is not None: updated.category_id = cat_id
+
     information_sources_store[source_id] = updated
     return updated
 

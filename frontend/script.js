@@ -24,6 +24,9 @@ const CATEGORY_COLORS = {
     'CLIMA Y TIEMPO': 'text-sky-500',
 };
 
+// Cache global para resolver nombres de categorías por ID
+let CATEGORIES_CACHE = {};
+
 document.addEventListener("DOMContentLoaded", () => {
     const token = localStorage.getItem("token");
     if (token) {
@@ -904,7 +907,8 @@ async function cargarFuentes() {
             const temp = document.getElementById("tpl-fuente-row")?.content.cloneNode(true);
             if (!temp) return;
             const rssUrl = fuente.url || "URL no válida";
-            const categoria = fuente.category_name || "GENERAL";
+            // Buscamos el nombre en la cache usando el ID devuelto por la API
+            const categoria = CATEGORIES_CACHE[fuente.category_id] || "GENERAL";
 
             const urlEl = temp.querySelector(".fuente-url");
             const catEl = temp.querySelector(".fuente-cat");
@@ -1337,9 +1341,16 @@ async function cargarCategoriasDinamicas() {
     try {
         const res = await fetch(`${API_URL}/categories`, { headers: getAuthHeaders() });
         const data = await res.json();
+        
+        // Actualizamos el cache global para la resolución de nombres
+        CATEGORIES_CACHE = {};
+        (data || []).forEach(c => { CATEGORIES_CACHE[c.id] = c.name; });
+
         const t = translations[currentLang] || translations.es;
+        // Mantenemos el ID real (integer) para la lógica y el code para la UI
         const categorias = (data || []).map(c => ({
-            id: c.code,
+            id: c.id,
+            code: c.code,
             label: c.name
         }));
 
@@ -1350,7 +1361,7 @@ async function cargarCategoriasDinamicas() {
             alertCategorySelect.innerHTML = '';
             categorias.forEach(cat => {
                 const opt = tplOpt.content.cloneNode(true).querySelector("option");
-                opt.value = cat.id;
+                opt.value = cat.code; // El select de alertas usa el código IPTC (string)
                 opt.innerText = cat.label;
                 alertCategorySelect.appendChild(opt);
             });
@@ -1385,7 +1396,7 @@ async function cargarCategoriasDinamicas() {
             if (defaultOpt) noticiasFilterSelect.appendChild(defaultOpt.cloneNode(true));
             categorias.forEach(cat => {
                 const opt = tplOpt.content.cloneNode(true).querySelector("option");
-                opt.value = cat.id;
+                opt.value = cat.label;
                 opt.innerText = cat.label;
                 noticiasFilterSelect.appendChild(opt);
             });
