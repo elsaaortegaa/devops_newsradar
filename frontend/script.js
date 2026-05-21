@@ -546,7 +546,12 @@ async function confirmarYGuardarAlerta() {
     const userId   = localStorage.getItem("user_id");
     const nombre   = document.getElementById("alert-name").value.trim();
     const keyword  = document.getElementById("alert-keyword").value.trim();
-    const categoria = document.getElementById("alert-category").value;
+    const selectCategoria = document.getElementById("alert-category");
+
+    const categoriaCode = selectCategoria.value;
+
+    const categoriaLabel =
+        selectCategoria.options[selectCategoria.selectedIndex].text;
     const freqValue = document.getElementById("alert-frequency-value")?.value || 1;
     const freqUnit  = document.getElementById("alert-frequency-unit")?.value || 'HOURS';
     const t = translations[currentLang] || translations.es;
@@ -578,7 +583,10 @@ async function confirmarYGuardarAlerta() {
     const payload = {
         name: nombre,
         descriptors: uniqueDescriptors,
-        categories: [{ code: categoria, label: categoria }],
+        categories: [{
+            code: categoriaCode,
+            label: categoriaLabel
+        }],
         information_sources_ids: _alertaDraft.fuentesSeleccionadas.map(f => String(f.id)),
         cron_expression: cron
     };
@@ -1331,8 +1339,8 @@ async function cargarCategoriasDinamicas() {
         const data = await res.json();
         const t = translations[currentLang] || translations.es;
         const categorias = (data || []).map(c => ({
-            id: c.name,
-            label: t.categorias[c.name.toUpperCase()] || c.name
+            id: c.code,
+            label: c.name
         }));
 
         const alertCategorySelect = document.getElementById("alert-category");
