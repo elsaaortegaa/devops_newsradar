@@ -889,32 +889,41 @@ async function cargarFuentes() {
         return;
     }
     try {
-        const res = await fetch(`${API_URL}/information-sources`, { headers: getAuthHeaders() });
-        if (!res.ok) throw new Error("Error en la respuesta del servidor");
-        
-        const data = await res.json();
-        tbody.innerHTML = "";
-        const lista = data || [];
+        // Cargamos fuentes y canales en paralelo (Mucho más rápido)
+        const [resFuentes, resCanales] = await Promise.all([
+            fetch(`${API_URL}/information-sources`, { headers: getAuthHeaders() }),
+            fetch(`${API_URL}/rss-channels`, { headers: getAuthHeaders() })
+        ]);
 
-        if (lista.length === 0) {
+        const fuentes = await resFuentes.json();
+        const canales = await resCanales.json();
+        
+        tbody.innerHTML = "";
+
+        if (!fuentes || fuentes.length === 0) {
             const temp = document.getElementById("tpl-empty-state").content.cloneNode(true);
             temp.querySelector(".empty-txt").innerText = translations[currentLang].no_fuentes;
             tbody.appendChild(temp);
             return;
         }
 
-        lista.forEach(fuente => {
+        // Creamos un mapa de SourceID -> CategoryID para búsqueda instantánea
+        const sourceToCategory = {};
+        canales.forEach(c => { sourceToCategory[c.information_source_id] = c.category_id; });
+
+        fuentes.forEach(fuente => {
             const temp = document.getElementById("tpl-fuente-row")?.content.cloneNode(true);
             if (!temp) return;
+
             const rssUrl = fuente.url || "URL no válida";
-            // Buscamos el nombre en la cache usando el ID devuelto por la API
-            const categoria = CATEGORIES_CACHE[fuente.category_id] || "GENERAL";
+            const categoryId = sourceToCategory[fuente.id];
+            const categoriaName = CATEGORIES_CACHE[categoryId] || "GENERAL";
 
             const urlEl = temp.querySelector(".fuente-url");
             const catEl = temp.querySelector(".fuente-cat");
 
             if (urlEl) urlEl.innerText = rssUrl;
-            if (catEl) catEl.innerText = categoria.toUpperCase();
+            if (catEl) catEl.innerText = categoriaName.toUpperCase();
 
             tbody.appendChild(temp);
         });

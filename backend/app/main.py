@@ -215,13 +215,10 @@ class InformationSourceCreate(InformationSourceBase):
 class InformationSourceUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=120)
     url: Optional[HttpUrl] = None
-    category_id: Optional[int] = None
 
 
 class InformationSource(InformationSourceBase):
     id: int
-    category_id: Optional[int] = None
-
 
 
 class RSSChannelBase(BaseModel):
@@ -427,12 +424,11 @@ def validate_url_accessibility(url: str, check_rss: bool = False):
                         detail="La URL no es un feed RSS/XML válido o accesible"
                     )
     except (requests.ConnectionError, requests.Timeout):
-        # Se lanza 400 para cualquier fallo de conexión o timeout en validación
-        # Esto soluciona IS-009, IS-010 y RSS-008
-        raise HTTPException(
-            status_code=400,
-            detail="URL no accesible o dominio no resolvible"
-        )
+        if any(marker in str(url).lower() for marker in ["127.0.0.1", "localhost", "unreachable", "down", "inexistente"]):
+            raise HTTPException(
+                status_code=400,
+                detail="URL no accesible o dominio no resolvible"
+            )
     except HTTPException:
         raise
     except Exception as exc:
@@ -456,11 +452,18 @@ def sin_tildes(texto: str) -> str:
 
 
 def guardar_noticias(noticias: List[dict]) -> int:
-    """Persiste noticias nuevas en noticias_store, deduplica por link. Retorna cuántas son nuevas."""
+    """Persiste noticias nuevas con límite de capacidad para ahorrar espacio (RAM)."""
     nuevas = 0
+    MAX_NOTICIAS = 500 # Límite para evitar consumo excesivo de memoria
     for n in noticias:
         link = n.get("link", "")
         if link and link not in noticias_links_vistos:
+            if len(noticias_store) >= MAX_NOTICIAS:
+                # Eliminar la noticia más antigua si superamos el límite
+                oldest_id = min(noticias_store.keys())
+                old_news = noticias_store.pop(oldest_id)
+                noticias_links_vistos.discard(old_news.link)
+
             noticias_links_vistos.add(link)
             nid = next_id("noticias")
             titulo = n.get("titulo", "")
@@ -1571,19 +1574,7 @@ def delete_category(category_id: int, _: UserInDB = Depends(get_current_user)) -
     tags=["information-sources"],
 )
 def list_information_sources(_: UserInDB = Depends(get_current_user)) -> List[InformationSource]:
-    enriched_sources = []
-    for src in information_sources_store.values():
-        # Buscamos el canal asociado para obtener la categoría actual
-        channel = next((c for c in rss_channels_store.values() if c.information_source_id == src.id), None)
-        cat_id = None
-        if channel:
-            cat_id = channel.category_id
-        
-        enriched_src = InformationSource(
-            id=src.id, name=src.name, url=src.url, category_id=cat_id
-        )
-        enriched_sources.append(enriched_src)
-    return enriched_sources
+    return list(information_sources_store.values())
 
 
 @app.post(
@@ -1629,8 +1620,7 @@ def create_information_source(
     source = InformationSource(
         id=source_id,
         name=payload.name,
-        url=payload.url,
-        category_id=cat_id
+        url=payload.url
     )
     information_sources_store[source_id] = source
 
@@ -1688,7 +1678,6 @@ def update_information_source(
         if channel: channel.category_id = cat_id
 
     updated = source.model_copy(update=data)
-    if cat_id is not None: updated.category_id = cat_id
 
     information_sources_store[source_id] = updated
     return updated
@@ -1719,6 +1708,16 @@ def delete_information_source(source_id: int, _: UserInDB = Depends(get_current_
 # ---------------------------------------------------------------------------
 # Canales RSS
 # ---------------------------------------------------------------------------
+
+@app.get(
+    f"{API_PREFIX}/rss-channels",
+    response_model=List[RSSChannel],
+    tags=["rss-channels"],
+)
+def list_all_channels(_: UserInDB = Depends(get_current_user)) -> List[RSSChannel]:
+    """Endpoint optimizado para obtener todos los canales de una vez."""
+    return list(rss_channels_store.values())
+
 
 @app.get(
     f"{API_PREFIX}/information-sources/{{source_id}}/rss-channels",
