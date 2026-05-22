@@ -287,18 +287,6 @@ def _tarea_procesar_fuente_rss(url: str, terminos_ia: List[str], categoria: str)
             resumen_raw = getattr(entrada, "description", getattr(entrada, "summary", ""))
             resumen = limpiar_texto(resumen_raw)
 
-
-            for entrada in feed.entries:
-                titulo = limpiar_texto(str(getattr(entrada, "title", "Sin título")))
-                link = str(getattr(entrada, "link", "#"))
-                resumen_raw = getattr(entrada, "description", getattr(entrada, "summary", ""))
-                resumen = limpiar_texto(resumen_raw)
-
-                print("----- RSS ITEM -----")
-                print("TITLE:", titulo)
-                print("SUMMARY:", resumen)
-                print("LINK:", link)
-                print("--------------------")
             texto_rss = (titulo + " " + resumen).lower()
             
             # Optimización: Comprobar primero en el RSS (título/resumen)
