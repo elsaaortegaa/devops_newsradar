@@ -49,6 +49,8 @@ function iniciarApp() {
     cargarCategoriasDinamicas();
     actualizarStats();
     navegar('dashboard');
+
+    setInterval(() => { if (localStorage.getItem("token")) actualizarResumenPeriodico(); }, 30000);
 }
 
 // Helper para fetch con timeout (evita que la UI se congele si el backend no responde)
@@ -816,6 +818,13 @@ function navegar(viewId) {
     if (viewId === 'dashboard') actualizarStats();
     if (viewId === 'alertas') cargarAlertas();
     if (viewId === 'fuentes') cargarFuentes();
+    if (window._notifPollingInterval) {
+    clearInterval(window._notifPollingInterval);
+    window._notifPollingInterval = null;
+    }
+    if (viewId === 'notificaciones') {
+        window._notifPollingInterval = setInterval(cargarNotificaciones, 5000);
+    }
     if (viewId === 'notificaciones') cargarNotificaciones();
     if (viewId === 'resumen') cargarNubePalabras();
     if (viewId === 'noticias') buscarNoticias();
@@ -1031,7 +1040,9 @@ async function cargarNotificaciones() {
             allNotifications.forEach(n => {
                 const node = document.importNode(document.getElementById("tpl-notificacion").content, true);
                 node.querySelector(".notif-asunto").innerText = n.alertName;
-                node.querySelector(".notif-cant").innerText = n.metrics[0]?.value || 0;
+                // Buscamos la métrica correcta por nombre
+                const total = n.metrics.find(m => m.name === "noticias_encontradas")?.value || n.metrics[0]?.value || 0;
+                node.querySelector(".notif-cant").innerText = total;
                 
                 // Distinción visual para notificaciones leídas
                 if (n.read) {
@@ -1344,6 +1355,25 @@ function actualizarFecha() {
     const options = { day: 'numeric', month: 'long', year: 'numeric' };
     const el = document.getElementById("display-fecha");
     if (el) el.innerText = d.toLocaleDateString('es-ES', options).toUpperCase();
+}
+
+async function actualizarResumenPeriodico() {
+    const userId = localStorage.getItem("user_id");
+    if (!userId) return;
+    
+    try {
+        // Actualizamos las notificaciones si el usuario está en esa vista
+        const activeView = document.querySelector('section:not(.hidden)')?.id;
+        if (activeView === 'view-notificaciones') {
+            await cargarNotificaciones();
+        }
+        // Actualizamos stats si está en el dashboard
+        if (activeView === 'view-dashboard') {
+            await actualizarStats();
+        }
+    } catch (e) {
+        console.warn("Error en refresco periódico:", e);
+    }
 }
 
 async function cargarCategoriasDinamicas() {

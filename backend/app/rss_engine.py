@@ -368,8 +368,8 @@ def _tarea_procesar_fuente_general(url: str, categoria: str) -> List[dict]:
             local_encontradas.append({
                 "titulo": titulo,
                 "link": link,
-                "categoria": categoria,
-                "resumen": resumen[:180] + ("..." if len(resumen) > 180 else "")
+                "resumen": resumen[:180] + ("..." if len(resumen) > 180 else ""),
+                "source_url": url,
             })
     except Exception as exc:
         print(f"[rss_engine] Error en lectura global de {url} (cat={categoria}): {exc}")

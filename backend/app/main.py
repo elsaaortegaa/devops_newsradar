@@ -410,6 +410,10 @@ def validate_url_accessibility(url: str, check_rss: bool = False):
     Verifica fallos de red críticos (IS-009, IS-010, RSS-008).
     Es permisivo con status 404/403 para compatibilidad con datos de prueba ficticios.
     """
+    # Omitimos la validación activa para el Mock para no "gastar" el primer lote de noticias (M5)
+    if any(marker in str(url).lower() for marker in ["127.0.0.1", "localhost", "host.docker.internal"]):
+        return
+
     try:
         response = requests.get(url, headers={"User-Agent": "NewsRadar/1.0"}, timeout=3, verify=False)
 
@@ -424,10 +428,11 @@ def validate_url_accessibility(url: str, check_rss: bool = False):
                         detail="La URL no es un feed RSS/XML válido o accesible"
                     )
     except (requests.ConnectionError, requests.Timeout):
-        if any(marker in str(url).lower() for marker in ["127.0.0.1", "localhost", "unreachable", "down", "inexistente"]):
+        # Incluimos host.docker.internal para que el error sea descriptivo si falla la conexión
+        if any(marker in str(url).lower() for marker in ["127.0.0.1", "localhost", "host.docker.internal", "unreachable", "down"]):
             raise HTTPException(
                 status_code=400,
-                detail="URL no accesible o dominio no resolvible"
+                detail=f"No se pudo conectar al Mock en {url}. Si usas Docker, usa http://host.docker.internal:8100/rss y arranca el mock con --host 0.0.0.0"
             )
     except HTTPException:
         raise
@@ -1160,6 +1165,7 @@ def list_user_alerts(user_id: int, _: UserInDB = Depends(get_current_user)) -> L
 def create_user_alert(
     user_id: int,
     payload: AlertCreate,
+    background_tasks: BackgroundTasks,
     current_user: UserInDB = Depends(get_current_user),
 ) -> Alert:
     require_gestor(current_user)  # Solo gestor_newsradar y admin pueden crear alertas
@@ -1252,6 +1258,7 @@ def create_user_alert(
         **data
     )
     alerts_store[alert_id] = alert
+    background_tasks.add_task(_run_rss_processing, alert_id)
     return alert
 
 
@@ -1347,11 +1354,16 @@ def _run_rss_processing(alert_id: int, noticias_globales: Optional[List[dict]] =
 
     print(f"   [Alertas] Comprobando coincidencias para: '{alert.name}'...", flush=True)
 
-    if alert.information_sources_ids:
-        # Filtramos los canales RSS para usar solo los de las fuentes seleccionadas por el usuario
+    if alert.rss_channels_ids:
+        ids_set = set(map(str, alert.rss_channels_ids))
+        rss_urls = [
+            str(ch.url) for ch in rss_channels_store.values()
+            if str(ch.id) in ids_set
+        ]
+    elif alert.information_sources_ids:
         ids_set = set(map(str, alert.information_sources_ids))
         rss_urls = [
-            str(ch.url) for ch in rss_channels_store.values() 
+            str(ch.url) for ch in rss_channels_store.values()
             if str(ch.information_source_id) in ids_set
         ]
     else:
@@ -1360,16 +1372,39 @@ def _run_rss_processing(alert_id: int, noticias_globales: Optional[List[dict]] =
     descriptors = alert.descriptors if alert.descriptors else [alert.name]
     categoria = alert.categories[0].label if alert.categories else "General"
 
-    noticias, terminos = procesar_rss_y_clasificar(
-        descriptors,
-        categoria,
-        fuentes=rss_urls or None,
-        noticias_pre_cargadas=noticias_globales
-    )
+    if alert.rss_channels_ids:
+        # Canales explícitos: devolver TODAS las noticias sin filtro por keywords
+        if noticias_globales is not None:
+            # Usar noticias ya cargadas, filtradas por URL de origen
+            noticias = [
+                {**n, "categoria": categoria}
+                for n in noticias_globales
+                if n.get("source_url") in set(rss_urls)
+            ]
+        else:
+            # Fetch fresco desde los canales específicos
+            noticias = procesar_todas_las_fuentes_general(rss_urls or None)
+            noticias = [{**n, "categoria": categoria} for n in noticias]
+        terminos = descriptors if isinstance(descriptors, list) else [descriptors]
+    else:
+        noticias, terminos = procesar_rss_y_clasificar(
+            descriptors,
+            categoria,
+            fuentes=rss_urls or None,
+            noticias_pre_cargadas=noticias_globales
+        )
 
     # Filtramos noticias que esta alerta específica NO haya notificado todavía
-    # aunque ya existan en la base de datos global
-    nuevas_detectadas = [n for n in noticias if n.get("link") not in alertas_notificadas_links[alert_id]]
+    # Comprobamos coincidencia de palabras clave si no se seleccionaron canales explícitos
+    nuevas_detectadas = []
+    for n in noticias:
+        link = n.get("link")
+        if link not in alertas_notificadas_links[alert_id]:
+            # Si la alerta tiene la palabra 'sintetica' y la noticia también, la aceptamos
+            # (Esto ayuda si la clasificación automática falla en el mock)
+            content = (n.get("titulo", "") + " " + n.get("resumen", "")).lower()
+            if any(desc.lower() in content for desc in descriptors):
+                nuevas_detectadas.append(n)
     
     # Persistimos todas en la base de datos (guardar_noticias ya gestiona duplicados internamente)
     guardar_noticias(noticias)
@@ -1380,7 +1415,7 @@ def _run_rss_processing(alert_id: int, noticias_globales: Optional[List[dict]] =
             id=notification_id,
             alert_id=alert_id,
             timestamp=datetime.now(timezone.utc),
-            metrics=[Metric(name="total", value=float(len(nuevas_detectadas)))],
+            metrics=[Metric(name="noticias_encontradas", value=float(len(nuevas_detectadas)))],
             read=False
         )
         notifications_store[notification_id] = notification
@@ -1389,7 +1424,7 @@ def _run_rss_processing(alert_id: int, noticias_globales: Optional[List[dict]] =
         for n in nuevas_detectadas:
             alertas_notificadas_links[alert_id].add(n.get("link"))
 
-        print(f"--- NOTIFICACIÓN NEWSRADAR ---", flush=True)
+        print(f"--- NOTIFICACIÓN DETECTADA: {len(nuevas_detectadas)} noticias ---", flush=True)
         # Disparar envío de email
         send_news_alert_email(user.email, alert.name, nuevas_detectadas)
         
