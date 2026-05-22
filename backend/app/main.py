@@ -692,6 +692,8 @@ async def periodic_news_update():
                         elif parts[2].startswith("*/"): # Días: 0 0 */X * *
                             val = int(parts[2].replace("*/", ""))
                             should_run = (now.minute == 0 and now.hour == 0 and now.day % val == 0)
+                    elif cron == '* * * * *': # Ejecución cada minuto (Requerido para M5)
+                        should_run = True
                     elif cron == '0 0 * * 0': # Semanal (Domingos a medianoche)
                         should_run = (now.weekday() == 6 and now.hour == 0 and now.minute == 0)
                     elif cron == '0 0 * * *': # Diaria (Medianoche)

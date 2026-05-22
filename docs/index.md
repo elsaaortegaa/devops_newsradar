@@ -1,45 +1,45 @@
-# NEWSRADAR: Sistema de Monitorización de Noticias
-NEWSRADAR es una plataforma avanzada diseñada para la escucha, clasificación y monitorización de canales RSS de medios de comunicación y fuentes oficiales.
+# NEWSRADAR
 
-1. Descripción
-NEWSRADAR permite a los usuarios (Gestores y Lectores) estar al tanto de la actualidad mediante un sistema de alertas personalizadas.
+NEWSRADAR es una plataforma de monitorización de noticias que escucha canales RSS de medios de comunicación y fuentes oficiales, identifica noticias relevantes a partir de alertas definidas por los usuarios y las presenta en un panel de mando.
 
-2. Objetivos Principales del Sistema
-Objetivo 1: Gestión de Alertas. 
-- Definición de descriptores: Capacidad de crear alertas basadas en palabras clave.
-- Recomendación de sinónimos: El sistema sugiere términos relacionados para ampliar el espectro de búsqueda.
-- Monitorización Continua: Implementación de un proceso (simulado mediante Cron) que revisa periódicamente las fuentes RSS seleccionadas.
+## Propósito
 
-Objetivo 2: Clasificación de Información
-- Categorización IPTC: Todas las noticias detectadas se clasifican automáticamente siguiendo el estándar IPTC Media Topics.
-- Almacenamiento Inteligente: Las noticias que coinciden con los descriptores se guardan en el sistema para su posterior visualización en el Panel de Mando.
+El sistema ha sido diseñado para:
 
-3. Guía Rápida de Inicio
-Para desplegar el proyecto en un entorno local, sigue estos pasos:
+- monitorizar publicaciones de múltiples canales RSS
+- clasificar noticias según categorías IPTC Media Topics
+- gestionar alertas basadas en descriptores y términos relacionados
+- notificar al usuario cuando aparecen noticias relevantes
+- ofrecer visualización y gestión de la información a través de un interfaz web
 
-Backend:
+## Alcance funcional
 
-Bash
-cd backend
-pip install -r requirements.txt
-python -m uvicorn main:app --reload
+El alcance del sistema incluye:
 
-Frontend:
-Abre el archivo frontend/index.html en cualquier navegador moderno.
+- gestión de usuarios con roles
+- gestión de alertas
+- gestión de fuentes de información y canales RSS
+- clasificación y almacenamiento de noticias
+- notificaciones internas y por correo electrónico
+- panel de visualización con estadísticas y nubes de palabras
+- API REST documentada con OpenAPI
 
-Docker (Próximamente):
+## Lectura recomendada de la documentación
 
-Bash
-docker-compose up --build
+- `requisites.md`: resumen de requisitos y restricciones
+- `spec.md`: especificación detallada del sistema
+- `architecture.md`: arquitectura y decisiones de diseño
+- `docs/adr/`: decisiones arquitectónicas registradas
+- `testing.md`: estrategia y ejecución de pruebas
+- `deployment.md`: construcción, despliegue y operación
+- `traceability.md`: relación entre requisitos, componentes y pruebas
 
-Mirar web como pdf
-python -m mkdocs serve
+## Criterio de entrega
 
-4. ¿Qué poner en el campo "Nombre" y "Descriptor"?
-Puedes añadir este ejemplo en la documentación:
+La documentación de este repositorio está preparada para que un evaluador pueda:
 
-- Nombre de la Alerta: "Crisis de Semiconductores"
-
-- Descriptor (Keyword): "Chips"
-
-- Sinónimos sugeridos: "Hardware", "TSMC", "Microprocesadores".
+- entender el alcance del sistema
+- identificar sus requisitos y restricciones
+- construir y ejecutar la aplicación
+- verificar sus pruebas y automatizaciones
+- revisar la trazabilidad entre especificación, arquitectura e implementación
