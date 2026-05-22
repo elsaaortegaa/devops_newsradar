@@ -995,7 +995,7 @@ async function agregarFuente(url, categoryId = null) {
             actualizarStats();
         } else {
             const data = await res.json();
-            alert(data.mensaje || "Error al añadir fuente");
+            alert(data.detail || data.mensaje || "Error al añadir fuente");
         }
     } catch(e) {
         alert("Error de conexión");

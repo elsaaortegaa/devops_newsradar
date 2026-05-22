@@ -1587,31 +1587,39 @@ def create_information_source(
     payload: InformationSourceCreate,
     _: UserInDB = Depends(get_current_user),
 ) -> InformationSource:
-    # Validar accesibilidad de la URL
-    validate_url_accessibility(str(payload.url))
+    display_url = str(payload.url)  
+    internal_url = display_url.replace("127.0.0.1", "host.docker.internal") \
+                              .replace("localhost", "host.docker.internal")
+
+    validate_url_accessibility(internal_url)
 
     name_norm = str(payload.name).strip().lower()
-    url_norm = str(payload.url).rstrip("/").lower()
+    internal_url_norm = internal_url.rstrip("/").lower()
     for src in information_sources_store.values():
         if str(src.name).strip().lower() == name_norm:
             raise HTTPException(status_code=409, detail="Ya existe una fuente con ese nombre")
-        if str(src.url).rstrip("/").lower() == url_norm:
+        src_internal = str(src.url).replace("127.0.0.1", "host.docker.internal") \
+                                   .replace("localhost", "host.docker.internal").rstrip("/").lower()
+        if src_internal == internal_url_norm:
             raise HTTPException(status_code=409, detail="Ya existe una fuente con esa URL")
 
     source_id = next_id("information_sources")
 
-    # Lógica automática: Si no se especifica categoría, buscamos en FUENTES_DEFAULT
     cat_id = payload.category_id
     if not cat_id:
-        url_norm = str(payload.url).rstrip("/").lower()
-        # Buscamos match parcial en el diccionario de rss_engine
-        found_label = next((label for f_url, label in FUENTES_DEFAULT.items() if f_url.rstrip("/").lower() in url_norm), None)
+        found_label = next(
+            (label for f_url, label in FUENTES_DEFAULT.items()
+             if f_url.rstrip("/").lower() in internal_url_norm),
+            None
+        )
         if found_label:
             norm_target = sin_tildes(found_label.lower())
-            # Buscamos el ID IPTC que coincida con ese label
-            cat_id = next((c.id for c in categories_store.values() if norm_target in sin_tildes(c.name.lower())), None)
-    
-    # Fallback final a la primera categoría si no se encuentra nada
+            cat_id = next(
+                (c.id for c in categories_store.values()
+                 if norm_target in sin_tildes(c.name.lower())),
+                None
+            )
+
     if not cat_id:
         cat_id = list(categories_store.keys())[0] if categories_store else 1
 
@@ -1620,20 +1628,19 @@ def create_information_source(
     source = InformationSource(
         id=source_id,
         name=payload.name,
-        url=payload.url
+        url=internal_url  
     )
     information_sources_store[source_id] = source
 
     channel_id = next_id("rss_channels")
     rss_channels_store[channel_id] = RSSChannel(
         id=channel_id,
-        url=source.url,
+        url=internal_url, 
         category_id=cat_id,
         information_source_id=source_id
     )
 
     return source
-
 
 @app.get(
     f"{API_PREFIX}/information-sources/{{source_id}}",
