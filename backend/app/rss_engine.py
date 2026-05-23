@@ -17,8 +17,8 @@ from __future__ import annotations
 import random
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import List, Optional, Tuple, Dict
 from enum import Enum
+from typing import Dict, List, Optional, Tuple
 
 import feedparser
 import requests
@@ -29,6 +29,7 @@ from bs4 import BeautifulSoup
 # Se incluyen fuentes de al menos 10 medios distintos cubriendo categorías IPTC
 # ---------------------------------------------------------------------------
 
+
 class CategoriasIPTC(str, Enum):
     POLITICA = "Política"
     CIENCIA_TECNOLOGIA = "Ciencia y tecnología"
@@ -37,8 +38,9 @@ class CategoriasIPTC(str, Enum):
     DEPORTE = "Deporte"
     SALUD = "Salud"
     SOCIEDAD = "Sociedad"
-    ESTILO_VIDA_TIEMPO_LIBRE = "Estilo de vida y tiempo libre" 
-    
+    ESTILO_VIDA_TIEMPO_LIBRE = "Estilo de vida y tiempo libre"
+
+
 FUENTES_DEFAULT: Dict[str, str] = {
     # RTVE 20
     "https://www.rtve.es/rss/temas_noticias.xml": CategoriasIPTC.SOCIEDAD,
@@ -61,7 +63,6 @@ FUENTES_DEFAULT: Dict[str, str] = {
     "https://api2.rtve.es/rss/temas_ceuta.xml": CategoriasIPTC.SOCIEDAD,
     "https://api2.rtve.es/rss/temas_melilla.xml": CategoriasIPTC.SOCIEDAD,
     "https://www.rtve.es/rss/temas_illes-balears.xml": CategoriasIPTC.SOCIEDAD,
-
     # El País 10
     "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada": CategoriasIPTC.SOCIEDAD,
     "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/argentina/portada": CategoriasIPTC.POLITICA,
@@ -73,7 +74,6 @@ FUENTES_DEFAULT: Dict[str, str] = {
     "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/eps": CategoriasIPTC.ARTES_CULTURA,
     "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/elviajero": CategoriasIPTC.ARTES_CULTURA,
     "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/ideas": CategoriasIPTC.ARTES_CULTURA,
-
     # ABC 7
     "https://www.abc.es/rss/2.0/espana/": CategoriasIPTC.POLITICA,
     "https://www.abc.es/rss/2.0/economia/": CategoriasIPTC.ECONOMIA_FINANZAS,
@@ -82,10 +82,8 @@ FUENTES_DEFAULT: Dict[str, str] = {
     "https://www.abc.es/rss/2.0/cultura/musica/": CategoriasIPTC.ARTES_CULTURA,
     "https://www.abc.es/rss/2.0/internacional/": CategoriasIPTC.POLITICA,
     "https://www.abc.es/rss/2.0/salud/": CategoriasIPTC.SALUD,
-
     # Europa Press 1
     "https://www.europapress.es/rss/rss.aspx?ch=00066": CategoriasIPTC.SOCIEDAD,
-
     # El Confidencial 20
     "https://rss.elconfidencial.com/espana/": CategoriasIPTC.POLITICA,
     "https://rss.elconfidencial.com/economia/": CategoriasIPTC.ECONOMIA_FINANZAS,
@@ -107,7 +105,6 @@ FUENTES_DEFAULT: Dict[str, str] = {
     "https://rss.alimente.elconfidencial.com/gastronomia-y-cocina/": CategoriasIPTC.ESTILO_VIDA_TIEMPO_LIBRE,
     "https://rss.alimente.elconfidencial.com/recetas/": CategoriasIPTC.ESTILO_VIDA_TIEMPO_LIBRE,
     "https://rss.elconfidencial.com/tags/temas/apps-9337/": CategoriasIPTC.CIENCIA_TECNOLOGIA,
-
     # Marca (Deporte) 21
     "https://e00-marca.uecdn.es/rss/portada.xml": CategoriasIPTC.DEPORTE,
     "https://objetos.estaticos-marca.com/rss/futbol/alaves.xml": CategoriasIPTC.DEPORTE,
@@ -130,14 +127,11 @@ FUENTES_DEFAULT: Dict[str, str] = {
     "https://objetos.estaticos-marca.com/rss/futbol/valencia.xml": CategoriasIPTC.DEPORTE,
     "https://objetos.estaticos-marca.com/rss/futbol/valladolid.xml": CategoriasIPTC.DEPORTE,
     "https://objetos.estaticos-marca.com/rss/futbol/villarreal.xml": CategoriasIPTC.DEPORTE,
-
     # Antena 3 2
     "https://www.antena3.com/noticias/rss/4043815.xml": CategoriasIPTC.SOCIEDAD,
     "https://www.antena3.com/noticias/rss/4013050.xml": CategoriasIPTC.SOCIEDAD,
-
     # El Mundo 1
     "https://e00-elmundo.uecdn.es/elmundo/rss/portada.xml": CategoriasIPTC.SOCIEDAD,
-
     # La Vanguardia 11
     "https://www.lavanguardia.com/rss/home.xml": CategoriasIPTC.SOCIEDAD,
     "https://www.lavanguardia.com/rss/internacional.xml": CategoriasIPTC.POLITICA,
@@ -158,17 +152,15 @@ FUENTES_DEFAULT: Dict[str, str] = {
     "https://www.abc.es/rss/2.0/sociedad/religion/": "Religión y culto",
     "https://www.expansion.com/rss/economia/empleo.xml": "Mano de obra",
     "https://www.eltiempo.es/noticias/feed": "Meteorología",
-
     # 20minutos 1
     "https://www.20minutos.es/rss/": CategoriasIPTC.SOCIEDAD,
-
     # La Moncloa (fuente oficial) 6
     "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=1": CategoriasIPTC.POLITICA,
     "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=2": CategoriasIPTC.POLITICA,
     "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=32": CategoriasIPTC.POLITICA,
     "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=15": CategoriasIPTC.POLITICA,
     "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=16": CategoriasIPTC.POLITICA,
-    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=17": CategoriasIPTC.POLITICA
+    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=17": CategoriasIPTC.POLITICA,
 }
 
 # ---------------------------------------------------------------------------
@@ -190,6 +182,7 @@ USER_AGENTS: List[str] = [
 # ---------------------------------------------------------------------------
 # Utilidades de texto
 # ---------------------------------------------------------------------------
+
 
 def limpiar_texto(texto: str) -> str:
     """
@@ -232,6 +225,7 @@ def obtener_contenido_noticia(url: str, max_chars: int = 1000) -> str:
 # Generación de sinónimos / descriptores con IA (simulada)
 # ---------------------------------------------------------------------------
 
+
 def obtener_sinonimos_ia(keyword: str, category: Optional[str] = None) -> List[str]:
     """
     Genera términos relacionados dinámicamente utilizando el motor léxico de Datamuse.
@@ -241,27 +235,27 @@ def obtener_sinonimos_ia(keyword: str, category: Optional[str] = None) -> List[s
     kw = keyword.lower().strip()
     if kw == "ia":
         kw = "artificial intelligence"
-    
+
     if kw == "sintetica":
         return ["sintetica"]
     cat_ctx = category.lower().strip() if category else ""
 
     try:
-        # Usamos Datamuse con parámetros dinámicos. 
+        # Usamos Datamuse con parámetros dinámicos.
         # ml (means like) proporciona la relación semántica más fuerte.
         # Eliminamos v=es para permitir sinónimos multilingües (como inglés)
         url = f"https://api.datamuse.com/words?ml={kw}&max=20"
         if cat_ctx:
             url += f"&topics={cat_ctx.replace(' ', '+')}"
-            
+
         resp = requests.get(url, timeout=5)
         if resp.ok:
             data = resp.json()
             # Limpiamos resultados: solo palabras, sin la original, máximo 9 sugerencias
             encontrados = []
             for item in data:
-                word = item.get('word', '').lower()
-                score = item.get('score', 0)
+                word = item.get("word", "").lower()
+                score = item.get("score", 0)
 
                 # --- COMPROBACIÓN DINÁMICA DE CALIDAD ---
                 # 1. Bajamos el 'score' a 300 para ser más inclusivos con términos relacionados
@@ -269,15 +263,21 @@ def obtener_sinonimos_ia(keyword: str, category: Optional[str] = None) -> List[s
                 # 2. Filtramos términos que no sean alfabéticos (esto elimina automáticamente códigos como acad, ntis, nim).
                 #    Permitimos espacios para términos compuestos (ej: "gobierno local").
                 # 3. Bajamos la longitud a 2 para permitir siglas (IA, AI, etc.)
-                if (word != kw and word not in encontrados and score > 300 and 
-                    len(word) > 1 and word.replace(" ", "").isalpha()):
+                if (
+                    word != kw
+                    and word not in encontrados
+                    and score > 300
+                    and len(word) > 1
+                    and word.replace(" ", "").isalpha()
+                ):
                     encontrados.append(word)
-                if len(encontrados) >= 9: break
-            
+                if len(encontrados) >= 9:
+                    break
+
             return [kw] + encontrados
     except Exception as exc:
         print(f"[rss_engine] Error en generación dinámica por IA: {exc}")
-    
+
     # Fallback básico si falla la conexión
     return [kw]
 
@@ -286,7 +286,10 @@ def obtener_sinonimos_ia(keyword: str, category: Optional[str] = None) -> List[s
 # Procesamiento principal RSS
 # ---------------------------------------------------------------------------
 
-def _tarea_procesar_fuente_rss(url: str, terminos_ia: List[str], categoria: str) -> List[dict]:
+
+def _tarea_procesar_fuente_rss(
+    url: str, terminos_ia: List[str], categoria: str
+) -> List[dict]:
     """Función de apoyo para procesar una fuente RSS individual en un hilo."""
     local_encontradas = []
     try:
@@ -294,26 +297,37 @@ def _tarea_procesar_fuente_rss(url: str, terminos_ia: List[str], categoria: str)
         for entrada in feed.entries:
             titulo = limpiar_texto(str(getattr(entrada, "title", "Sin título")))
             link = str(getattr(entrada, "link", "#"))
-            resumen_raw = getattr(entrada, "description", getattr(entrada, "summary", ""))
+            resumen_raw = getattr(
+                entrada, "description", getattr(entrada, "summary", "")
+            )
             resumen = limpiar_texto(resumen_raw)
 
             texto_rss = (titulo + " " + resumen).lower()
-            
+
             # Optimización: Comprobar primero en el RSS (título/resumen)
             # Solo si no hay match, intentamos obtener el contenido web (operación costosa)
-            match = any(re.search(rf"\b{re.escape(term)}\b", texto_rss, re.IGNORECASE) for term in terminos_ia)
-            
+            match = any(
+                re.search(rf"\b{re.escape(term)}\b", texto_rss, re.IGNORECASE)
+                for term in terminos_ia
+            )
+
             if not match:
                 contenido_web = obtener_contenido_noticia(link)
-                match = any(re.search(rf"\b{re.escape(term)}\b", contenido_web, re.IGNORECASE) for term in terminos_ia)
+                match = any(
+                    re.search(rf"\b{re.escape(term)}\b", contenido_web, re.IGNORECASE)
+                    for term in terminos_ia
+                )
 
             if match:
-                local_encontradas.append({
-                    "titulo": titulo,
-                    "link": link,
-                    "resumen": resumen[:180] + ("..." if len(resumen) > 180 else ""),
-                    "categoria": categoria,
-                })
+                local_encontradas.append(
+                    {
+                        "titulo": titulo,
+                        "link": link,
+                        "resumen": resumen[:180]
+                        + ("..." if len(resumen) > 180 else ""),
+                        "categoria": categoria,
+                    }
+                )
     except Exception as exc:
         print(f"[rss_engine] Error procesando fuente {url}: {exc}")
     return local_encontradas
@@ -350,7 +364,10 @@ def procesar_rss_y_clasificar(
         for n in noticias_pre_cargadas:
             # Buscamos en título y resumen (ya normalizados)
             texto_busqueda = (n["titulo"] + " " + n.get("resumen", "")).lower()
-            if any(re.search(rf"\b{re.escape(term)}\b", texto_busqueda, re.IGNORECASE) for term in terminos_ia):
+            if any(
+                re.search(rf"\b{re.escape(term)}\b", texto_busqueda, re.IGNORECASE)
+                for term in terminos_ia
+            ):
                 # Aseguramos que la categoría sea la de la alerta para la notificación
                 n_copy = n.copy()
                 n_copy["categoria"] = categoria
@@ -363,7 +380,10 @@ def procesar_rss_y_clasificar(
     encontradas: List[dict] = []
 
     with ThreadPoolExecutor(max_workers=10) as executor:
-        futures = [executor.submit(_tarea_procesar_fuente_rss, url, terminos_ia, categoria) for url in fuentes]
+        futures = [
+            executor.submit(_tarea_procesar_fuente_rss, url, terminos_ia, categoria)
+            for url in fuentes
+        ]
         for future in as_completed(futures):
             encontradas.extend(future.result())
 
@@ -378,20 +398,26 @@ def _tarea_procesar_fuente_general(url: str, categoria: str) -> List[dict]:
         for entrada in feed.entries:
             titulo = limpiar_texto(str(getattr(entrada, "title", "Sin título")))
             link = str(getattr(entrada, "link", "#"))
-            resumen_raw = getattr(entrada, "description", getattr(entrada, "summary", ""))
+            resumen_raw = getattr(
+                entrada, "description", getattr(entrada, "summary", "")
+            )
             resumen = limpiar_texto(resumen_raw)
-            local_encontradas.append({
-                "titulo": titulo,
-                "link": link,
-                "resumen": resumen[:180] + ("..." if len(resumen) > 180 else ""),
-                "source_url": url,
-            })
+            local_encontradas.append(
+                {
+                    "titulo": titulo,
+                    "link": link,
+                    "resumen": resumen[:180] + ("..." if len(resumen) > 180 else ""),
+                    "source_url": url,
+                }
+            )
     except Exception as exc:
         print(f"[rss_engine] Error en lectura global de {url} (cat={categoria}): {exc}")
     return local_encontradas
 
 
-def procesar_todas_las_fuentes_general(fuentes: Optional[List[str]] = None) -> List[dict]:
+def procesar_todas_las_fuentes_general(
+    fuentes: Optional[List[str]] = None,
+) -> List[dict]:
     """
     Procesa todos los canales RSS configurados de forma global
     Asigna categorías automáticamente basándose en la URL o descriptores comunes.
@@ -408,7 +434,10 @@ def procesar_todas_las_fuentes_general(fuentes: Optional[List[str]] = None) -> L
     encontradas: List[dict] = []
 
     with ThreadPoolExecutor(max_workers=10) as executor:
-        futures = [executor.submit(_tarea_procesar_fuente_general, url, cat) for url, cat in fuentes_dict.items()]
+        futures = [
+            executor.submit(_tarea_procesar_fuente_general, url, cat)
+            for url, cat in fuentes_dict.items()
+        ]
         for future in as_completed(futures):
             encontradas.extend(future.result())
 
