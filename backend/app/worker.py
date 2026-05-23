@@ -23,7 +23,9 @@ def iniciar_worker(intervalo_segundos: int = 300) -> None:
     Args:
         intervalo_segundos: Tiempo de espera entre ciclos de extracción (default: 5 min).
     """
-    print(f"[worker] Iniciando Worker Desacoplado NEWSRADAR (intervalo={intervalo_segundos}s)...")
+    print(
+        f"[worker] Iniciando Worker Desacoplado NEWSRADAR (intervalo={intervalo_segundos}s)..."
+    )
 
     while True:
         try:

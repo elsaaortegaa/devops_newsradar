@@ -1,0 +1,25 @@
+[tool.black]
+line-length = 88
+target-version = ["py310"]
+
+[tool.isort]
+profile = "black"
+line_length = 88
+
+[tool.ruff]
+line-length = 88
+target-version = "py310"
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes (variables no usadas, imports no usados...)
+    "I",   # isort
+    "B",   # flake8-bugbear (bugs comunes)
+    "C4",  # flake8-comprehensions
+]
+ignore = [
+    "E501",  # line too long (gestionado por black)
+    "B008",  # Depends() en argumentos — patrón estándar de FastAPI
+]
