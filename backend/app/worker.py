@@ -31,7 +31,7 @@ def iniciar_worker(intervalo_segundos: int = 300) -> None:
             # Procesamos cada fuente RSS con una keyword genérica de prueba.
             # En producción este loop itereará sobre las alertas activas
             # leyéndolas desde el store compartido.
-            noticias, terminos = procesar_rss_y_clasificar(
+            noticias, _ = procesar_rss_y_clasificar(
                 keyword="noticias",
                 categoria="General",
                 fuentes=list(FUENTES_DEFAULT.keys())[:3],  # solo 3 fuentes en modo demo

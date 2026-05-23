@@ -18,6 +18,7 @@ import random
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import List, Optional, Tuple, Dict
+from enum import Enum
 
 import feedparser
 import requests
@@ -28,118 +29,127 @@ from bs4 import BeautifulSoup
 # Se incluyen fuentes de al menos 10 medios distintos cubriendo categorías IPTC
 # ---------------------------------------------------------------------------
 
+class CategoriasIPTC(str, Enum):
+    POLITICA = "Política"
+    CIENCIA_TECNOLOGIA = "Ciencia y tecnología"
+    ECONOMIA_FINANZAS = "Economía, negocios y finanzas"
+    ARTES_CULTURA = "Artes, cultura, entretenimiento y medios"
+    DEPORTE = "Deporte"
+    SALUD = "Salud"
+    SOCIEDAD = "Sociedad"
+    ESTILO_VIDA_TIEMPO_LIBRE = "Estilo de vida y tiempo libre" 
+    
 FUENTES_DEFAULT: Dict[str, str] = {
-    #"http://host.docker.internal:8100/rss": "Salud",
     # RTVE 20
-    "https://www.rtve.es/rss/temas_noticias.xml": "Sociedad",
-    "https://api2.rtve.es/rss/temas_andalucia.xml": "Sociedad",
-    "https://api2.rtve.es/rss/temas_aragon.xml": "Sociedad",
-    "https://api2.rtve.es/rss/temas_asturias.xml": "Sociedad",
-    "https://api2.rtve.es/rss/temas_canarias.xml": "Sociedad",
-    "https://api2.rtve.es/rss/temas_cantabria.xml": "Sociedad",
-    "https://api2.rtve.es/rss/temas_castilla-mancha.xml": "Sociedad",
-    "https://api2.rtve.es/rss/temas_castilla-leon.xml": "Sociedad",
-    "https://api2.rtve.es/rss/temas_cataluna.xml": "Sociedad",
-    "https://api2.rtve.es/rss/temas_comunidad-valenciana.xml": "Sociedad",
-    "https://api2.rtve.es/rss/temas_extremadura.xml": "Sociedad",
-    "https://api2.rtve.es/rss/temas_galicia.xml": "Sociedad",
-    "https://api2.rtve.es/rss/temas_murcia.xml": "Sociedad",
-    "https://api2.rtve.es/rss/temas_navarra.xml": "Sociedad",
-    "https://api2.rtve.es/rss/temas_pais-vasco.xml": "Sociedad",
-    "https://api2.rtve.es/rss/temas_rioja.xml": "Sociedad",
-    "https://api2.rtve.es/rss/temas_comunidad-madrid.xml": "Sociedad",
-    "https://api2.rtve.es/rss/temas_ceuta.xml": "Sociedad",
-    "https://api2.rtve.es/rss/temas_melilla.xml": "Sociedad",
-    "https://www.rtve.es/rss/temas_illes-balears.xml": "Sociedad",
+    "https://www.rtve.es/rss/temas_noticias.xml": CategoriasIPTC.SOCIEDAD,
+    "https://api2.rtve.es/rss/temas_andalucia.xml": CategoriasIPTC.SOCIEDAD,
+    "https://api2.rtve.es/rss/temas_aragon.xml": CategoriasIPTC.SOCIEDAD,
+    "https://api2.rtve.es/rss/temas_asturias.xml": CategoriasIPTC.SOCIEDAD,
+    "https://api2.rtve.es/rss/temas_canarias.xml": CategoriasIPTC.SOCIEDAD,
+    "https://api2.rtve.es/rss/temas_cantabria.xml": CategoriasIPTC.SOCIEDAD,
+    "https://api2.rtve.es/rss/temas_castilla-mancha.xml": CategoriasIPTC.SOCIEDAD,
+    "https://api2.rtve.es/rss/temas_castilla-leon.xml": CategoriasIPTC.SOCIEDAD,
+    "https://api2.rtve.es/rss/temas_cataluna.xml": CategoriasIPTC.SOCIEDAD,
+    "https://api2.rtve.es/rss/temas_comunidad-valenciana.xml": CategoriasIPTC.SOCIEDAD,
+    "https://api2.rtve.es/rss/temas_extremadura.xml": CategoriasIPTC.SOCIEDAD,
+    "https://api2.rtve.es/rss/temas_galicia.xml": CategoriasIPTC.SOCIEDAD,
+    "https://api2.rtve.es/rss/temas_murcia.xml": CategoriasIPTC.SOCIEDAD,
+    "https://api2.rtve.es/rss/temas_navarra.xml": CategoriasIPTC.SOCIEDAD,
+    "https://api2.rtve.es/rss/temas_pais-vasco.xml": CategoriasIPTC.SOCIEDAD,
+    "https://api2.rtve.es/rss/temas_rioja.xml": CategoriasIPTC.SOCIEDAD,
+    "https://api2.rtve.es/rss/temas_comunidad-madrid.xml": CategoriasIPTC.SOCIEDAD,
+    "https://api2.rtve.es/rss/temas_ceuta.xml": CategoriasIPTC.SOCIEDAD,
+    "https://api2.rtve.es/rss/temas_melilla.xml": CategoriasIPTC.SOCIEDAD,
+    "https://www.rtve.es/rss/temas_illes-balears.xml": CategoriasIPTC.SOCIEDAD,
 
     # El País 10
-    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada": "Sociedad",
-    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/argentina/portada": "Política",
-    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/sociedad/portada": "Sociedad",
-    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/tecnologia/portada": "Ciencia y tecnología",
-    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/deportes/portada": "Deporte",
-    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/gente/portada": "Interés humano, animales, insólito",
-    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/gastronomia": "Estilo de vida y tiempo libre",
-    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/eps": "Estilo de vida y tiempo libre",
-    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/elviajero": "Estilo de vida y tiempo libre",
-    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/ideas": "Estilo de vida y tiempo libre",
-    
+    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada": CategoriasIPTC.SOCIEDAD,
+    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/argentina/portada": CategoriasIPTC.POLITICA,
+    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/sociedad/portada": CategoriasIPTC.SOCIEDAD,
+    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/tecnologia/portada": CategoriasIPTC.CIENCIA_TECNOLOGIA,
+    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/deportes/portada": CategoriasIPTC.DEPORTE,
+    "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/gente/portada": CategoriasIPTC.SOCIEDAD,
+    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/gastronomia": CategoriasIPTC.ARTES_CULTURA,
+    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/eps": CategoriasIPTC.ARTES_CULTURA,
+    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/elviajero": CategoriasIPTC.ARTES_CULTURA,
+    "https://feeds.elpais.com/mrss-s/list/ep/site/elpais.com/section/ideas": CategoriasIPTC.ARTES_CULTURA,
+
     # ABC 7
-    "https://www.abc.es/rss/2.0/espana/": "Política",
-    "https://www.abc.es/rss/2.0/economia/": "Economía, negocios y finanzas",
-    "https://www.abc.es/rss/2.0/espana/casa-real/": "Política",
-    "https://www.abc.es/rss/2.0/economia/inmobiliario/": "Economía, negocios y finanzas",
-    "https://www.abc.es/rss/2.0/cultura/musica/": "Artes, cultura, entretenimiento y medios",
-    "https://www.abc.es/rss/2.0/internacional/": "Política",
-    "https://www.abc.es/rss/2.0/salud/": "Salud",
+    "https://www.abc.es/rss/2.0/espana/": CategoriasIPTC.POLITICA,
+    "https://www.abc.es/rss/2.0/economia/": CategoriasIPTC.ECONOMIA_FINANZAS,
+    "https://www.abc.es/rss/2.0/espana/casa-real/": CategoriasIPTC.POLITICA,
+    "https://www.abc.es/rss/2.0/economia/inmobiliario/": CategoriasIPTC.ECONOMIA_FINANZAS,
+    "https://www.abc.es/rss/2.0/cultura/musica/": CategoriasIPTC.ARTES_CULTURA,
+    "https://www.abc.es/rss/2.0/internacional/": CategoriasIPTC.POLITICA,
+    "https://www.abc.es/rss/2.0/salud/": CategoriasIPTC.SALUD,
 
     # Europa Press 1
-    "https://www.europapress.es/rss/rss.aspx?ch=00066": "Sociedad",
+    "https://www.europapress.es/rss/rss.aspx?ch=00066": CategoriasIPTC.SOCIEDAD,
 
     # El Confidencial 20
-    "https://rss.elconfidencial.com/espana/": "Política",
-    "https://rss.elconfidencial.com/economia/": "Economía, negocios y finanzas",
-    "https://rss.elconfidencial.com/mercados/": "Economía, negocios y finanzas",
-    "https://rss.elconfidencial.com/empresas/": "Economía, negocios y finanzas",
-    "https://rss.elconfidencial.com/vivienda/": "Economía, negocios y finanzas",
-    "https://rss.elconfidencial.com/tags/otros/moviles-8601/": "Ciencia y tecnología",
-    "https://rss.elconfidencial.com/mercados/fondos-de-inversion/": "Economía, negocios y finanzas",
-    "https://rss.elconfidencial.com/deportes/futbol/": "Deporte",
-    "https://rss.elconfidencial.com/deportes/baloncesto/": "Deporte",
-    "https://rss.elconfidencial.com/deportes/formula-1/": "Deporte",
-    "https://rss.elconfidencial.com/deportes/tenis/": "Deporte",
-    "https://rss.elconfidencial.com/deportes/ciclismo/": "Deporte",
-    "https://rss.elconfidencial.com/deportes/golf/": "Deporte",
-    "https://rss.elconfidencial.com/tags/otros/libros-5344/": "Artes, cultura, entretenimiento y medios",
-    "https://rss.elconfidencial.com/tags/otros/arte-6092/": "Artes, cultura, entretenimiento y medios",
-    "https://rss.elconfidencial.com/tags/otros/cine-7354/": "Artes, cultura, entretenimiento y medios",
-    "https://rss.alimente.elconfidencial.com/nutricion/": "Salud",
-    "https://rss.alimente.elconfidencial.com/gastronomia-y-cocina/": "Estilo de vida y tiempo libre",
-    "https://rss.alimente.elconfidencial.com/recetas/": "Estilo de vida y tiempo libre",
-    "https://rss.elconfidencial.com/tags/temas/apps-9337/": "Ciencia y tecnología",
+    "https://rss.elconfidencial.com/espana/": CategoriasIPTC.POLITICA,
+    "https://rss.elconfidencial.com/economia/": CategoriasIPTC.ECONOMIA_FINANZAS,
+    "https://rss.elconfidencial.com/mercados/": CategoriasIPTC.ECONOMIA_FINANZAS,
+    "https://rss.elconfidencial.com/empresas/": CategoriasIPTC.ECONOMIA_FINANZAS,
+    "https://rss.elconfidencial.com/vivienda/": CategoriasIPTC.ECONOMIA_FINANZAS,
+    "https://rss.elconfidencial.com/tags/otros/moviles-8601/": CategoriasIPTC.CIENCIA_TECNOLOGIA,
+    "https://rss.elconfidencial.com/mercados/fondos-de-inversion/": CategoriasIPTC.CIENCIA_TECNOLOGIA,
+    "https://rss.elconfidencial.com/deportes/futbol/": CategoriasIPTC.DEPORTE,
+    "https://rss.elconfidencial.com/deportes/baloncesto/": CategoriasIPTC.DEPORTE,
+    "https://rss.elconfidencial.com/deportes/formula-1/": CategoriasIPTC.DEPORTE,
+    "https://rss.elconfidencial.com/deportes/tenis/": CategoriasIPTC.DEPORTE,
+    "https://rss.elconfidencial.com/deportes/ciclismo/": CategoriasIPTC.DEPORTE,
+    "https://rss.elconfidencial.com/deportes/golf/": CategoriasIPTC.DEPORTE,
+    "https://rss.elconfidencial.com/tags/otros/libros-5344/": CategoriasIPTC.ARTES_CULTURA,
+    "https://rss.elconfidencial.com/tags/otros/arte-6092/": CategoriasIPTC.ARTES_CULTURA,
+    "https://rss.elconfidencial.com/tags/otros/cine-7354/": CategoriasIPTC.ARTES_CULTURA,
+    "https://rss.alimente.elconfidencial.com/nutricion/": CategoriasIPTC.SALUD,
+    "https://rss.alimente.elconfidencial.com/gastronomia-y-cocina/": CategoriasIPTC.ESTILO_VIDA_TIEMPO_LIBRE,
+    "https://rss.alimente.elconfidencial.com/recetas/": CategoriasIPTC.ESTILO_VIDA_TIEMPO_LIBRE,
+    "https://rss.elconfidencial.com/tags/temas/apps-9337/": CategoriasIPTC.CIENCIA_TECNOLOGIA,
 
     # Marca (Deporte) 21
-    "https://e00-marca.uecdn.es/rss/portada.xml": "Deporte",
-    "https://objetos.estaticos-marca.com/rss/futbol/alaves.xml": "Deporte",
-    "https://objetos.estaticos-marca.com/rss/futbol/athletic.xml": "Deporte",
-    "https://objetos.estaticos-marca.com/rss/futbol/atletico.xml": "Deporte",
-    "https://objetos.estaticos-marca.com/rss/futbol/barcelona.xml": "Deporte",
-    "https://objetos.estaticos-marca.com/rss/futbol/betis.xml": "Deporte",
-    "https://objetos.estaticos-marca.com/rss/futbol/celta.xml": "Deporte",
-    "https://objetos.estaticos-marca.com/rss/futbol/eibar.xml": "Deporte",
-    "https://objetos.estaticos-marca.com/rss/futbol/espanyol.xml": "Deporte",
-    "https://objetos.estaticos-marca.com/rss/futbol/getafe.xml": "Deporte",
-    "https://objetos.estaticos-marca.com/rss/futbol/granada.xml": "Deporte",
-    "https://objetos.estaticos-marca.com/rss/futbol/leganes.xml": "Deporte",
-    "https://objetos.estaticos-marca.com/rss/futbol/levante.xml": "Deporte",
-    "https://objetos.estaticos-marca.com/rss/futbol/mallorca.xml": "Deporte",
-    "https://objetos.estaticos-marca.com/rss/futbol/osasuna.xml": "Deporte",
-    "https://objetos.estaticos-marca.com/rss/futbol/real-madrid.xml": "Deporte",
-    "https://objetos.estaticos-marca.com/rss/futbol/real-sociedad.xml": "Deporte",
-    "https://objetos.estaticos-marca.com/rss/futbol/sevilla.xml": "Deporte",
-    "https://objetos.estaticos-marca.com/rss/futbol/valencia.xml": "Deporte",
-    "https://objetos.estaticos-marca.com/rss/futbol/valladolid.xml": "Deporte",
-    "https://objetos.estaticos-marca.com/rss/futbol/villarreal.xml": "Deporte",
+    "https://e00-marca.uecdn.es/rss/portada.xml": CategoriasIPTC.DEPORTE,
+    "https://objetos.estaticos-marca.com/rss/futbol/alaves.xml": CategoriasIPTC.DEPORTE,
+    "https://objetos.estaticos-marca.com/rss/futbol/athletic.xml": CategoriasIPTC.DEPORTE,
+    "https://objetos.estaticos-marca.com/rss/futbol/atletico.xml": CategoriasIPTC.DEPORTE,
+    "https://objetos.estaticos-marca.com/rss/futbol/barcelona.xml": CategoriasIPTC.DEPORTE,
+    "https://objetos.estaticos-marca.com/rss/futbol/betis.xml": CategoriasIPTC.DEPORTE,
+    "https://objetos.estaticos-marca.com/rss/futbol/celta.xml": CategoriasIPTC.DEPORTE,
+    "https://objetos.estaticos-marca.com/rss/futbol/eibar.xml": CategoriasIPTC.DEPORTE,
+    "https://objetos.estaticos-marca.com/rss/futbol/espanyol.xml": CategoriasIPTC.DEPORTE,
+    "https://objetos.estaticos-marca.com/rss/futbol/getafe.xml": CategoriasIPTC.DEPORTE,
+    "https://objetos.estaticos-marca.com/rss/futbol/granada.xml": CategoriasIPTC.DEPORTE,
+    "https://objetos.estaticos-marca.com/rss/futbol/leganes.xml": CategoriasIPTC.DEPORTE,
+    "https://objetos.estaticos-marca.com/rss/futbol/levante.xml": CategoriasIPTC.DEPORTE,
+    "https://objetos.estaticos-marca.com/rss/futbol/mallorca.xml": CategoriasIPTC.DEPORTE,
+    "https://objetos.estaticos-marca.com/rss/futbol/osasuna.xml": CategoriasIPTC.DEPORTE,
+    "https://objetos.estaticos-marca.com/rss/futbol/real-madrid.xml": CategoriasIPTC.DEPORTE,
+    "https://objetos.estaticos-marca.com/rss/futbol/real-sociedad.xml": CategoriasIPTC.DEPORTE,
+    "https://objetos.estaticos-marca.com/rss/futbol/sevilla.xml": CategoriasIPTC.DEPORTE,
+    "https://objetos.estaticos-marca.com/rss/futbol/valencia.xml": CategoriasIPTC.DEPORTE,
+    "https://objetos.estaticos-marca.com/rss/futbol/valladolid.xml": CategoriasIPTC.DEPORTE,
+    "https://objetos.estaticos-marca.com/rss/futbol/villarreal.xml": CategoriasIPTC.DEPORTE,
 
     # Antena 3 2
-    "https://www.antena3.com/noticias/rss/4043815.xml": "Sociedad",
-    "https://www.antena3.com/noticias/rss/4013050.xml": "Sociedad",
+    "https://www.antena3.com/noticias/rss/4043815.xml": CategoriasIPTC.SOCIEDAD,
+    "https://www.antena3.com/noticias/rss/4013050.xml": CategoriasIPTC.SOCIEDAD,
 
     # El Mundo 1
-    "https://e00-elmundo.uecdn.es/elmundo/rss/portada.xml": "Sociedad",
+    "https://e00-elmundo.uecdn.es/elmundo/rss/portada.xml": CategoriasIPTC.SOCIEDAD,
 
     # La Vanguardia 11
-    "https://www.lavanguardia.com/rss/home.xml": "Sociedad",
-    "https://www.lavanguardia.com/rss/internacional.xml": "Política",
-    "https://www.lavanguardia.com/rss/politica.xml": "Política",
-    "https://www.lavanguardia.com/rss/vida.xml": "Sociedad",
-    "https://www.lavanguardia.com/rss/deportes.xml": "Deporte",
-    "https://www.lavanguardia.com/rss/economia.xml": "Economía, negocios y finanzas",
-    "https://www.lavanguardia.com/rss/opinion.xml": "Política",
-    "https://www.lavanguardia.com/rss/cultura.xml": "Artes, cultura, entretenimiento y medios",
-    "https://www.lavanguardia.com/rss/gente.xml": "Artes, cultura, entretenimiento y medios",
+    "https://www.lavanguardia.com/rss/home.xml": CategoriasIPTC.SOCIEDAD,
+    "https://www.lavanguardia.com/rss/internacional.xml": CategoriasIPTC.POLITICA,
+    "https://www.lavanguardia.com/rss/politica.xml": CategoriasIPTC.POLITICA,
+    "https://www.lavanguardia.com/rss/vida.xml": CategoriasIPTC.SOCIEDAD,
+    "https://www.lavanguardia.com/rss/deportes.xml": CategoriasIPTC.DEPORTE,
+    "https://www.lavanguardia.com/rss/economia.xml": CategoriasIPTC.ECONOMIA_FINANZAS,
+    "https://www.lavanguardia.com/rss/opinion.xml": CategoriasIPTC.POLITICA,
+    "https://www.lavanguardia.com/rss/cultura.xml": CategoriasIPTC.ARTES_CULTURA,
+    "https://www.lavanguardia.com/rss/gente.xml": CategoriasIPTC.ARTES_CULTURA,
     "https://www.lavanguardia.com/rss/sucesos.xml": "Policía y justicia",
-    "https://www.lavanguardia.com/rss/participacion.xml": "Sociedad",
+    "https://www.lavanguardia.com/rss/participacion.xml": CategoriasIPTC.SOCIEDAD,
     # Fuentes adicionales para cobertura total IPTC
     "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/internacional/portada": "Conflicto, guerra y paz",
     "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/educacion/portada": "Educación",
@@ -150,15 +160,15 @@ FUENTES_DEFAULT: Dict[str, str] = {
     "https://www.eltiempo.es/noticias/feed": "Meteorología",
 
     # 20minutos 1
-    "https://www.20minutos.es/rss/": "Sociedad",
+    "https://www.20minutos.es/rss/": CategoriasIPTC.SOCIEDAD,
 
     # La Moncloa (fuente oficial) 6
-    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=1": "Política",
-    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=2": "Política",
-    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=32": "Política",
-    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=15": "Política",
-    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=16": "Política",
-    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=17": "Política"
+    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=1": CategoriasIPTC.POLITICA,
+    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=2": CategoriasIPTC.POLITICA,
+    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=32": CategoriasIPTC.POLITICA,
+    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=15": CategoriasIPTC.POLITICA,
+    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=16": CategoriasIPTC.POLITICA,
+    "https://www.lamoncloa.gob.es/paginas/rss.aspx?tipo=17": CategoriasIPTC.POLITICA
 }
 
 # ---------------------------------------------------------------------------

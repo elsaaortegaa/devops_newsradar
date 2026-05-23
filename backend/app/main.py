@@ -14,7 +14,10 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from typing import Dict, List, Optional, Tuple
 from uuid import uuid4
+from enum import Enum
+import re as _re
 
+from requests.exceptions import SSLError, ConnectionError, Timeout
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -348,6 +351,15 @@ def next_id(counter_key: str) -> int:
 # ---------------------------------------------------------------------------
 # Helpers de validación
 # ---------------------------------------------------------------------------
+class Definiciones(str, Enum):
+    NO_ENCONTRADO = "Usuario no encontrado"
+    NO_FUENTE = "Fuente de información no encontrada"
+    NO_CATEGORIA = "Categoría no encontrada"
+    EMAIL_REGISTRADO = "El email ya está registrado"
+    SMTP_GMAIL_COM = "smtp.gmail.com"
+    NO_ROL = "Rol no encontrado"
+    STATS_NO_ENCONTRADOS = "Stats no encontrados"
+    HOST_DOCKER_INTERNAL = "host.docker.internal"
 
 def ensure_role_ids_exist(role_ids: List[int]) -> None:
     missing = [role_id for role_id in role_ids if role_id not in roles_store]
@@ -360,7 +372,7 @@ def ensure_role_ids_exist(role_ids: List[int]) -> None:
 
 def ensure_user_exists(user_id: int) -> None:
     if user_id not in users_store:
-        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+        raise HTTPException(status_code=404, detail=Definiciones.NO_ENCONTRADO)
 
 
 def ensure_alert_for_user(user_id: int, alert_id: int) -> Alert:
@@ -379,18 +391,18 @@ def ensure_notification_for_alert(alert_id: int, notification_id: int) -> Notifi
 
 def ensure_information_source_exists(source_id: int) -> None:
     if source_id not in information_sources_store:
-        raise HTTPException(status_code=404, detail="Fuente de información no encontrada")
+        raise HTTPException(status_code=404, detail=Definiciones.NO_FUENTE)
 
 
 def ensure_category_exists(category_id: int) -> None:
     if category_id not in categories_store:
-        raise HTTPException(status_code=404, detail="Categoría no encontrada")
+        raise HTTPException(status_code=404, detail=Definiciones.NO_CATEGORIA)
 
 
 def ensure_rss_for_source(source_id: int, channel_id: int) -> RSSChannel:
     channel = rss_channels_store.get(channel_id)
     if not channel or channel.information_source_id != source_id:
-        raise HTTPException(status_code=404, detail="Canal RSS no encontrado para la fuente")
+        raise HTTPException(status_code=404, detail=Definiciones.NO_FUENTE)
     return channel
 
 
@@ -399,25 +411,28 @@ def _validate_cron(expr: str) -> None:
     parts = expr.strip().split()
     if len(parts) != 5:
         raise HTTPException(status_code=400, detail="cron_expression debe tener 5 campos")
+    
     for part in parts:
-        # Permite: *, */N, N, N-M, N,M
-        import re as _re
-        if not _re.fullmatch(r'\*|(\*/\d+)|(\d+(-\d+)?(,\d+(-\d+)?)*)', part):
-            raise HTTPException(status_code=400, detail=f"cron_expression inválida: campo '{part}' no reconocido")
-
+        # 1. Permite un asterisco solo '*' o saltos '*/N'
+        if part == '*' or _re.fullmatch(r'\*/\d+', part):
+            continue
+            
+        # 2. Permite listas (separadas por coma) de números o rangos 'N-M'
+        # Dividimos por coma y comprobamos cada pedazo individualmente
+        if all(_re.fullmatch(r'\d+(?:-\d+)?', p) for p in part.split(',')):
+            continue
+            
+        # Si no pasó ninguna validación anterior, el campo es inválido
+        raise HTTPException(
+            status_code=400, 
+            detail=f"cron_expression inválida: campo '{part}' no reconocido"
+        )
+    
 def validate_url_accessibility(url: str, check_rss: bool = False):
-    """
-    Verifica fallos de red críticos (IS-009, IS-010, RSS-008).
-    Es permisivo con status 404/403 para compatibilidad con datos de prueba ficticios.
-    """
-    # Omitimos la validación activa para el Mock para no "gastar" el primer lote de noticias (M5)
-    if any(marker in str(url).lower() for marker in ["127.0.0.1", "localhost", "host.docker.internal"]):
-        return
-
     try:
-        response = requests.get(url, headers={"User-Agent": "NewsRadar/1.0"}, timeout=3, verify=False)
-
-        # Si se requiere validación de RSS y el sitio respondió correctamente (200)
+        # Cambiamos a verify=True (o simplemente lo quitamos, ya que True es el valor por defecto)
+        response = requests.get(url, headers={"User-Agent": "NewsRadar/1.0"}, timeout=3, verify=True)
+        
         if check_rss and response.status_code == 200:
             content_type = response.headers.get("Content-Type", "").lower()
             if not any(t in content_type for t in ["xml", "rss", "atom"]):
@@ -427,17 +442,23 @@ def validate_url_accessibility(url: str, check_rss: bool = False):
                         status_code=400,
                         detail="La URL no es un feed RSS/XML válido o accesible"
                     )
-    except (requests.ConnectionError, requests.Timeout):
-        # Incluimos host.docker.internal para que el error sea descriptivo si falla la conexión
-        if any(marker in str(url).lower() for marker in ["127.0.0.1", "localhost", "host.docker.internal", "unreachable", "down"]):
+                    
+    except SSLError:
+        # Capturamos el error de SSL y damos un mensaje claro
+        raise HTTPException(
+            status_code=400,
+            detail="La URL tiene un certificado de seguridad (SSL) inválido, caducado o no confiable."
+        )
+    except (ConnectionError, Timeout):
+        if any(marker in str(url).lower() for marker in ["127.0.0.1", "localhost", "unreachable", "down", "inexistente"]):
             raise HTTPException(
                 status_code=400,
-                detail=f"No se pudo conectar al Mock en {url}. Si usas Docker, usa http://host.docker.internal:8100/rss y arranca el mock con --host 0.0.0.0"
+                detail="URL no accesible o dominio no resolvible"
             )
+    # El resto de excepciones las dejas como las tenías
     except HTTPException:
         raise
     except Exception as exc:
-        # Errores genéricos se ignoran en favor de la estabilidad de los tests
         pass
 
 def validate_alert_categories_integrity(categories: List[AlertCategoryItem]):
@@ -579,7 +600,7 @@ def create_seed_data() -> None:
     category_name_to_id = {sin_tildes(cat.name.lower()): cat.id for cat in categories_store.values()}
 
     # Fuentes de información por defecto sincronizadas con rss_engine
-    default_cat_id = list(categories_store.keys())[0] if categories_store else 1
+    default_cat_id = next(iter(categories_store.keys()), 1) if categories_store else 1
 
     for url_str, cat_label in FUENTES_DEFAULT.items():
         source_id = next_id("information_sources")
@@ -642,6 +663,71 @@ async def periodic_seed_restore():
                     categories_store[cat_id] = Category(id=cat_id, name=cat_name, source="IPTC", code=code)
 
 
+def _update_global_statistics(noticias: list, nuevas: int, now: datetime) -> None:
+    """Procesa las noticias descargadas y actualiza las métricas en el stats_store."""
+    stats_id = 1
+    current_stats = stats_store.get(stats_id)
+    if not current_stats:
+        return
+
+    # Mapeo inicial de contadores por categoría
+    cat_counts = {sin_tildes(m.name).upper(): 0.0 for m in current_stats.metrics if not m.name.startswith("DAY_")}
+
+    for noticia in noticias:
+        cat_name = sin_tildes(str(noticia.get("categoria") or "SOCIEDAD")).upper()
+        if cat_name in cat_counts:
+            cat_counts[cat_name] += 1.0
+
+    today_key = f"DAY_{now.weekday()}"
+
+    # Actualización del modelo de métricas
+    for m in current_stats.metrics:
+        if m.name.startswith("DAY_"):
+            if m.name == today_key:
+                m.value += float(nuevas)
+        else:
+            m.value = cat_counts.get(sin_tildes(m.name).upper(), 0.0)
+
+    stats_store[stats_id] = current_stats
+
+
+def _parse_dynamic_interval(cron: str, now: datetime) -> bool:
+    """Evalúa expresiones CRON con intervalos dinámicos (*/X)."""
+    parts = cron.split()
+    if parts[0].startswith("*/"):  # Minutos: */X * * * *
+        return now.minute % int(parts[0].replace("*/", "")) == 0
+    if parts[1].startswith("*/"):  # Horas: 0 */X * * *
+        return now.minute == 0 and now.hour % int(parts[1].replace("*/", "")) == 0
+    if parts[2].startswith("*/"):  # Días: 0 0 */X * *
+        return now.minute == 0 and now.hour == 0 and now.day % int(parts[2].replace("*/", "")) == 0
+    return False
+
+
+def _check_cron_trigger(cron: str, now: datetime) -> bool:
+    """Determina si una expresión CRON debe ejecutarse en el momento actual."""
+    try:
+        if "*/" in cron:
+            return _parse_dynamic_interval(cron, now)
+        if cron == '* * * * *':
+            return True
+        if cron == '0 0 * * 0':  # Semanal (Domingos a medianoche)
+            return now.weekday() == 6 and now.hour == 0 and now.minute == 0
+        if cron == '0 0 * * *':  # Diaria (Medianoche)
+            return now.hour == 0 and now.minute == 0
+        
+        # Fallback de seguridad por defecto: una vez al día a medianoche
+        return now.hour == 0 and now.minute == 0
+    except Exception:
+        return False
+
+
+async def _process_user_alerts(noticias: list, now: datetime) -> None:
+    """Recorre las alertas almacenadas y ejecuta aquellas que cumplan su planificación."""
+    for alert_id, alert in alerts_store.items():
+        if _check_cron_trigger(alert.cron_expression, now):
+            await asyncio.to_thread(_run_rss_processing, alert_id, noticias_globales=noticias)
+
+
 async def periodic_news_update():
     """
     Bucle infinito que procesa todas las fuentes RSS configuradas periódicamente
@@ -651,76 +737,38 @@ async def periodic_news_update():
         try:
             print(f"[{datetime.now().strftime('%H:%M:%S')}] Backend: Iniciando lectura global de RSS...", flush=True)
             urls_actuales = [str(src.url) for src in information_sources_store.values()]
-            #noticias = procesar_todas_las_fuentes_general(urls_actuales)
+            
             noticias = await asyncio.to_thread(procesar_todas_las_fuentes_general, urls_actuales)
             nuevas = guardar_noticias(noticias)
 
-            stats_id = 1
-            current_stats = stats_store.get(stats_id)
-            if current_stats:
-                cat_counts = {sin_tildes(m.name).upper(): 0.0 for m in current_stats.metrics if not m.name.startswith("DAY_")}
-                #print(f"Backend: Initial cat_counts for update: {cat_counts}", flush=True)
-
-                for noticia in noticias:
-                    cat_name = sin_tildes(str(noticia.get("categoria") or "SOCIEDAD")).upper()
-                    if cat_name in cat_counts:
-                        cat_counts[cat_name] += 1.0
-                #print(f"Backend: cat_counts after processing news: {cat_counts}", flush=True)
-
-                today_key = f"DAY_{datetime.now().weekday()}"
-
-                for m in current_stats.metrics:
-                    if m.name.startswith("DAY_"):
-                        if m.name == today_key:
-                            m.value += float(nuevas)
-                    else:
-                        m.value = cat_counts.get(sin_tildes(m.name).upper(), 0.0)
-
-                stats_store[stats_id] = current_stats
-                #print(f"Backend: stats_store[1] metrics after update: {stats_store.get(1).metrics}", flush=True)
-
             now = datetime.now()
-            for alert_id, alert in alerts_store.items():
-                # Lógica de CRON simplificada para respetar la frecuencia del usuario
-                should_run = False
-                cron = alert.cron_expression
-                
-                try:
-                    if "*/" in cron: # Intervalos dinámicos (Minutos, Horas, Días)
-                        parts = cron.split()
-                        if parts[0].startswith("*/"): # Minutos: */X * * * *
-                            val = int(parts[0].replace("*/", ""))
-                            should_run = (now.minute % val == 0)
-                        elif parts[1].startswith("*/"): # Horas: 0 */X * * *
-                            val = int(parts[1].replace("*/", ""))
-                            should_run = (now.minute == 0 and now.hour % val == 0)
-                        elif parts[2].startswith("*/"): # Días: 0 0 */X * *
-                            val = int(parts[2].replace("*/", ""))
-                            should_run = (now.minute == 0 and now.hour == 0 and now.day % val == 0)
-                    elif cron == '* * * * *': # Ejecución cada minuto (Requerido para M5)
-                        should_run = True
-                    elif cron == '0 0 * * 0': # Semanal (Domingos a medianoche)
-                        should_run = (now.weekday() == 6 and now.hour == 0 and now.minute == 0)
-                    elif cron == '0 0 * * *': # Diaria (Medianoche)
-                        should_run = (now.hour == 0 and now.minute == 0)
-                    else:
-                        # Si no hay match claro, procesar una vez al día por seguridad
-                        should_run = (now.hour == 0 and now.minute == 0)
-                except: should_run = False
-
-                if should_run:
-                    await asyncio.to_thread(_run_rss_processing, alert_id, noticias_globales=noticias)
+            _update_global_statistics(noticias, nuevas, now)
+            await _process_user_alerts(noticias, now)
+            
         except Exception as e:
             print(f"[Background Task Error]: {e}", flush=True)
 
         await asyncio.sleep(60)
 
 
+# 1. Definimos un conjunto global para mantener las referencias fuertes
+BACKGROUND_TASKS = set()
+
 @app.on_event("startup")
 def on_startup() -> None:
     create_seed_data()
-    asyncio.create_task(periodic_news_update())
-    asyncio.create_task(periodic_seed_restore())
+    
+    # 2. Creamos las tareas asignándolas a variables
+    task_news = asyncio.create_task(periodic_news_update())
+    task_seed = asyncio.create_task(periodic_seed_restore())
+    
+    # 3. Las añadimos al conjunto global para evitar que el Garbage Collector las borre
+    BACKGROUND_TASKS.add(task_news)
+    BACKGROUND_TASKS.add(task_seed)
+    
+    # 4. (Opcional pero buena práctica) Hacemos que se eliminen del conjunto si alguna vez terminan
+    task_news.add_done_callback(BACKGROUND_TASKS.discard)
+    task_seed.add_done_callback(BACKGROUND_TASKS.discard)
 
 
 # ---------------------------------------------------------------------------
@@ -728,7 +776,7 @@ def on_startup() -> None:
 # ---------------------------------------------------------------------------
 
 @app.get(f"{API_PREFIX}/health", tags=["system"])
-def health() -> dict:
+def health(API_PREFIX: str) -> dict:
     return {"status": "ok", "timestamp": datetime.now(timezone.utc).isoformat()}
 
 
@@ -741,8 +789,13 @@ def root():
 # Autenticación
 # ---------------------------------------------------------------------------
 
-@app.post(f"{API_PREFIX}/auth/login", response_model=TokenResponse, tags=["auth"])
-def login(payload: LoginRequest) -> TokenResponse:
+@app.post(
+    f"{API_PREFIX}/auth/login",
+    response_model=TokenResponse,
+    tags=["auth"],
+    responses={401: {"description": "Credenciales inválidas"}},
+)
+def login(API_PREFIX: str, payload: LoginRequest) -> TokenResponse:
     user = next((u for u in users_store.values() if u.email == payload.email), None)
     if user is None or user.password != hash_password(payload.password):
         raise HTTPException(status_code=401, detail="Credenciales inválidas")
@@ -752,10 +805,18 @@ def login(payload: LoginRequest) -> TokenResponse:
     return TokenResponse(access_token=token)
 
 
-@app.post(f"{API_PREFIX}/auth/register", response_model=User, tags=["auth"])
-def register(payload: UserCreate, background_tasks: BackgroundTasks) -> User:
+@app.post(
+    f"{API_PREFIX}/auth/register",
+    response_model=User,
+    tags=["auth"],
+    responses={
+        400: {"description": "Roles no encontrados"},
+        409: {"description": "El email ya está registrado"},
+    },
+)
+def register_user(API_PREFIX: str, payload: UserCreate, background_tasks: BackgroundTasks) -> User:
     if any(user.email.lower() == payload.email.lower() for user in users_store.values()):
-        raise HTTPException(status_code=409, detail="El email ya está registrado")
+        raise HTTPException(status_code=409, detail=Definiciones.EMAIL_REGISTRADO)
 
     user_id = next_id("users")
     user_data = payload.model_dump()
@@ -785,12 +846,13 @@ def register(payload: UserCreate, background_tasks: BackgroundTasks) -> User:
     f"{API_PREFIX}/auth/reset-password",
     response_model=dict,
     tags=["auth"],
+    responses={404: {"description": "Usuario no encontrado"}},
 )
-def reset_password(payload: ResetPasswordRequest) -> dict:
+def reset_password(API_PREFIX: str, payload: ResetPasswordRequest) -> dict:
     """Permite cambiar la contraseña de un usuario dado su username (uso interno/admin)."""
     user = next((u for u in users_store.values() if u.first_name == payload.username), None)
     if not user:
-        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+        raise HTTPException(status_code=404, detail=Definiciones.NO_ENCONTRADO)
 
     updated = user.model_copy(update={"password": hash_password(payload.new_password)})
     users_store[user.id] = updated
@@ -803,7 +865,7 @@ def reset_password(payload: ResetPasswordRequest) -> dict:
 
 def send_reset_email(to_email: str, token: str) -> bool:
     """Envía el email con el código de recuperación. En modo dev imprime el token en consola."""
-    smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com")
+    smtp_host = os.getenv("SMTP_HOST", Definiciones.SMTP_GMAIL_COM)
     smtp_port = int(os.getenv("SMTP_PORT", "587"))
     smtp_user = os.getenv("SMTP_USER", "")
     smtp_password = os.getenv("SMTP_PASSWORD", "")
@@ -844,7 +906,7 @@ def send_reset_email(to_email: str, token: str) -> bool:
 
 def send_news_alert_email(to_email: str, alert_name: str, noticias: List[dict]) -> bool:
     """Envía un resumen de las noticias detectadas por una alerta al usuario."""
-    smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com")
+    smtp_host = os.getenv("SMTP_HOST", Definiciones.SMTP_GMAIL_COM)
     smtp_port = int(os.getenv("SMTP_PORT", "587"))
     smtp_user = os.getenv("SMTP_USER", "")
     smtp_password = os.getenv("SMTP_PASSWORD", "")
@@ -887,7 +949,7 @@ def send_verification_email(to_email: str, token: str) -> bool:
     """Envía el correo de verificación de cuenta al registrarse. En modo dev imprime el token en consola.
     Caducidad: 24 horas (según enunciado sección 3.1 – Gestión de usuarios).
     """
-    smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com")
+    smtp_host = os.getenv("SMTP_HOST", Definiciones.SMTP_GMAIL_COM)
     smtp_port = int(os.getenv("SMTP_PORT", "587"))
     smtp_user = os.getenv("SMTP_USER", "")
     smtp_password = os.getenv("SMTP_PASSWORD", "")
@@ -930,7 +992,7 @@ def send_verification_email(to_email: str, token: str) -> bool:
 
 
 @app.post(f"{API_PREFIX}/auth/forgot-password", response_model=dict, tags=["auth"])
-def forgot_password(payload: ForgotPasswordRequest) -> dict:
+def forgot_password(API_PREFIX: str, payload: ForgotPasswordRequest) -> dict:
     """Genera un token de recuperación y envía un email al usuario."""
     user = next((u for u in users_store.values() if u.email == payload.email), None)
 
@@ -943,8 +1005,16 @@ def forgot_password(payload: ForgotPasswordRequest) -> dict:
     return {"message": "Si el email está registrado, recibirás el código en breve"}
 
 
-@app.post(f"{API_PREFIX}/auth/reset-password/confirm", response_model=dict, tags=["auth"])
-def reset_password_confirm(payload: ResetWithTokenRequest) -> dict:
+@app.post(
+    f"{API_PREFIX}/auth/reset-password/confirm",
+    response_model=dict,
+    tags=["auth"],
+    responses={
+        400: {"description": "Código inválido o expirado"},
+        404: {"description": "Usuario no encontrado"},
+    },
+)
+def reset_password_confirm(API_PREFIX: str, payload: ResetWithTokenRequest) -> dict:
     """Valida el token recibido por email y actualiza la contraseña."""
     token_data = password_reset_tokens.get(payload.token)
 
@@ -957,7 +1027,7 @@ def reset_password_confirm(payload: ResetWithTokenRequest) -> dict:
 
     user = users_store.get(token_data["user_id"])
     if not user:
-        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+        raise HTTPException(status_code=404, detail=Definiciones.NO_ENCONTRADO)
 
     updated = user.model_copy(update={"password": hash_password(payload.new_password)})
     users_store[user.id] = updated
@@ -966,8 +1036,16 @@ def reset_password_confirm(payload: ResetWithTokenRequest) -> dict:
     return {"message": "Contraseña actualizada correctamente"}
 
 
-@app.get(f"{API_PREFIX}/auth/verify-email", response_model=dict, tags=["auth"])
-def verify_email(token: str) -> dict:
+@app.get(
+    f"{API_PREFIX}/auth/verify-email",
+    response_model=dict,
+    tags=["auth"],
+    responses={
+        400: {"description": "Código de verificación inválido, ya utilizado o expirado"},
+        404: {"description": "Usuario no encontrado"},
+    },
+)
+def verify_email(API_PREFIX: str, token: str) -> dict:
     """Verifica el email de un usuario recién registrado con el token enviado por correo (caducidad 24h)."""
     token_data = verification_tokens.get(token)
 
@@ -980,7 +1058,7 @@ def verify_email(token: str) -> dict:
 
     user = users_store.get(token_data["user_id"])
     if not user:
-        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+        raise HTTPException(status_code=404, detail=Definiciones.NO_ENCONTRADO)
 
     verification_tokens.pop(token, None)
     return {"message": f"Email {user.email} verificado correctamente"}
@@ -991,14 +1069,23 @@ def verify_email(token: str) -> dict:
 # ---------------------------------------------------------------------------
 
 @app.get(f"{API_PREFIX}/users", response_model=List[User], tags=["users"])
-def list_users(_: UserInDB = Depends(get_current_user)) -> List[User]:
+def list_users(API_PREFIX: str, _: UserInDB = Depends(get_current_user)) -> List[User]:
     return [sanitize_user(user) for user in users_store.values()]
 
 
-@app.post(f"{API_PREFIX}/users", response_model=User, status_code=201, tags=["users"])
-def create_user(payload: UserCreate, _: UserInDB = Depends(get_current_user)) -> User:
+@app.post(
+    f"{API_PREFIX}/users",
+    response_model=User,
+    status_code=201,
+    tags=["users"],
+    responses={
+        400: {"description": "Solo se puede asignar un rol por usuario o roles no encontrados"},
+        409: {"description": "El email ya está registrado"},
+    },
+)
+def create_user(API_PREFIX: str, payload: UserCreate, _: UserInDB = Depends(get_current_user)) -> User:
     if any(user.email.lower() == payload.email.lower() for user in users_store.values()):
-        raise HTTPException(status_code=409, detail="El email ya está registrado")
+        raise HTTPException(status_code=409, detail=Definiciones.EMAIL_REGISTRADO)
 
     data = payload.model_dump()
 
@@ -1021,23 +1108,36 @@ def create_user(payload: UserCreate, _: UserInDB = Depends(get_current_user)) ->
     return sanitize_user(user_db)
 
 
-@app.get(f"{API_PREFIX}/users/{{user_id}}", response_model=User, tags=["users"])
-def get_user(user_id: int, _: UserInDB = Depends(get_current_user)) -> User:
+@app.get(
+    f"{API_PREFIX}/users/{{user_id}}",
+    response_model=User,
+    tags=["users"],
+    responses={404: {"description": "Usuario no encontrado"}},
+)
+def get_user(API_PREFIX: str, user_id: int, _: UserInDB = Depends(get_current_user)) -> User:
     user = users_store.get(user_id)
     if not user:
-        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+        raise HTTPException(status_code=404, detail=Definiciones.NO_ENCONTRADO)
     return sanitize_user(user)
 
 
-@app.put(f"{API_PREFIX}/users/{{user_id}}", response_model=User, tags=["users"])
-def update_user(user_id: int, payload: UserUpdate, _: UserInDB = Depends(get_current_user)) -> User:
+@app.put(
+    f"{API_PREFIX}/users/{{user_id}}",
+    response_model=User,
+    tags=["users"],
+    responses={
+        404: {"description": "Usuario no encontrado"},
+        409: {"description": "El email ya está registrado"},
+    },
+)
+def update_user(API_PREFIX: str, user_id: int, payload: UserUpdate, _: UserInDB = Depends(get_current_user)) -> User:
     user = users_store.get(user_id)
     if not user:
-        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+        raise HTTPException(status_code=404, detail=Definiciones.NO_ENCONTRADO)
 
     data = payload.model_dump(exclude_unset=True)
     if "email" in data and any(u.email.lower() == data["email"].lower() and u.id != user_id for u in users_store.values()):
-        raise HTTPException(status_code=409, detail="El email ya está registrado")
+        raise HTTPException(status_code=409, detail=Definiciones.EMAIL_REGISTRADO)
     if "role_ids" in data:
         ensure_role_ids_exist(data["role_ids"])
     if "password" in data:
@@ -1054,8 +1154,9 @@ def update_user(user_id: int, payload: UserUpdate, _: UserInDB = Depends(get_cur
     response_model=None,
     response_class=Response,
     tags=["users"],
+    responses={404: {"description": "Usuario no encontrado"}},
 )
-def delete_user(user_id: int, _: UserInDB = Depends(get_current_user)) -> None:
+def delete_user(API_PREFIX: str, user_id: int, _: UserInDB = Depends(get_current_user)) -> None:
     if user_id not in users_store:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
 
@@ -1074,12 +1175,21 @@ def delete_user(user_id: int, _: UserInDB = Depends(get_current_user)) -> None:
 # ---------------------------------------------------------------------------
 
 @app.get(f"{API_PREFIX}/roles", response_model=List[Role], tags=["roles"])
-def list_roles(_: UserInDB = Depends(get_current_user)) -> List[Role]:
+def list_roles(API_PREFIX: str, _: UserInDB = Depends(get_current_user)) -> List[Role]:
     return list(roles_store.values())
 
 
-@app.post(f"{API_PREFIX}/roles", response_model=Role, status_code=201, tags=["roles"])
-def create_role(payload: RoleCreate, _: UserInDB = Depends(get_current_user)) -> Role:
+@app.post(
+    f"{API_PREFIX}/roles",
+    response_model=Role,
+    status_code=201,
+    tags=["roles"],
+    responses={
+        400: {"description": "Nombre de rol inválido"},
+        409: {"description": "Ya existe un rol con ese nombre"},
+    },
+)
+def create_role(API_PREFIX: str, payload: RoleCreate, _: UserInDB = Depends(get_current_user)) -> Role:
     name = payload.name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="El nombre del rol no puede estar vacío")
@@ -1093,19 +1203,33 @@ def create_role(payload: RoleCreate, _: UserInDB = Depends(get_current_user)) ->
     return role
 
 
-@app.get(f"{API_PREFIX}/roles/{{role_id}}", response_model=Role, tags=["roles"])
-def get_role(role_id: int, _: UserInDB = Depends(get_current_user)) -> Role:
+@app.get(
+    f"{API_PREFIX}/roles/{{role_id}}",
+    response_model=Role,
+    tags=["roles"],
+    responses={404: {"description": "Rol no encontrado"}},
+)
+def get_role(API_PREFIX: str, role_id: int, _: UserInDB = Depends(get_current_user)) -> Role:
     role = roles_store.get(role_id)
     if not role:
-        raise HTTPException(status_code=404, detail="Rol no encontrado")
+        raise HTTPException(status_code=404, detail=Definiciones.NO_ROL)
     return role
 
 
-@app.put(f"{API_PREFIX}/roles/{{role_id}}", response_model=Role, tags=["roles"])
-def update_role(role_id: int, payload: RoleUpdate, _: UserInDB = Depends(get_current_user)) -> Role:
+@app.put(
+    f"{API_PREFIX}/roles/{{role_id}}",
+    response_model=Role,
+    tags=["roles"],
+    responses={
+        400: {"description": "Nombre de rol inválido"},
+        404: {"description": "Rol no encontrado"},
+        409: {"description": "Ya existe un rol con ese nombre"},
+    },
+)
+def update_role(API_PREFIX: str, role_id: int, payload: RoleUpdate, _: UserInDB = Depends(get_current_user)) -> Role:
     role = roles_store.get(role_id)
     if not role:
-        raise HTTPException(status_code=404, detail="Rol no encontrado")
+        raise HTTPException(status_code=404, detail=Definiciones.NO_ROL)
     data = payload.model_dump(exclude_unset=True)
     if "name" in data:
         new_name = data["name"].strip()
@@ -1127,10 +1251,14 @@ def update_role(role_id: int, payload: RoleUpdate, _: UserInDB = Depends(get_cur
     response_model=None,
     response_class=Response,
     tags=["roles"],
+    responses={
+        404: {"description": "Rol no encontrado"},
+        409: {"description": "No se puede eliminar un rol asignado a usuarios"},
+    },
 )
-def delete_role(role_id: int, _: UserInDB = Depends(get_current_user)) -> None:
+def delete_role(API_PREFIX: str, role_id: int, _: UserInDB = Depends(get_current_user)) -> None:
     if role_id not in roles_store:
-        raise HTTPException(status_code=404, detail="Rol no encontrado")
+        raise HTTPException(status_code=404, detail=Definiciones.NO_ROL)
 
     for user in users_store.values():
         if role_id in user.role_ids:
@@ -1150,8 +1278,9 @@ def delete_role(role_id: int, _: UserInDB = Depends(get_current_user)) -> None:
     f"{API_PREFIX}/users/{{user_id}}/alerts",
     response_model=List[Alert],
     tags=["alerts"],
+    responses={404: {"description": "Usuario no encontrado"}},
 )
-def list_user_alerts(user_id: int, _: UserInDB = Depends(get_current_user)) -> List[Alert]:
+def list_user_alerts(API_PREFIX: str, user_id: int, _: UserInDB = Depends(get_current_user)) -> List[Alert]:
     ensure_user_exists(user_id)
     return [alert for alert in alerts_store.values() if alert.user_id == user_id]
 
@@ -1161,17 +1290,16 @@ def list_user_alerts(user_id: int, _: UserInDB = Depends(get_current_user)) -> L
     response_model=Alert,
     status_code=201,
     tags=["alerts"],
+    responses={
+        400: {"description": "cron_expression inválida, categoría incorrecta o límite de alertas alcanzado"},
+        403: {"description": "No tienes permisos para gestionar alertas"},
+        404: {"description": "Usuario no encontrado"},
+        409: {"description": "Ya existe una alerta con ese nombre para este usuario"},
+        422: {"description": "Descriptors con valores duplicados"},
+    },
 )
-def create_user_alert(
-    user_id: int,
-    payload: AlertCreate,
-    background_tasks: BackgroundTasks,
-    current_user: UserInDB = Depends(get_current_user),
-) -> Alert:
-    require_gestor(current_user)  # Solo gestor_newsradar y admin pueden crear alertas
-    ensure_user_exists(user_id)
-
-    # Máximo 20 alertas por usuario (Objetivo 1 del enunciado)
+def _validate_user_limits_and_name(API_PREFIX: str, user_id: int, name: str) -> None:
+    """Valida el límite máximo de alertas por usuario y la unicidad del nombre."""
     user_alerts = [a for a in alerts_store.values() if a.user_id == user_id]
     if len(user_alerts) >= 20:
         raise HTTPException(
@@ -1179,95 +1307,118 @@ def create_user_alert(
             detail="Se ha alcanzado el límite máximo de 20 alertas por usuario",
         )
 
-    # Validar cron_expression (5 campos separados por espacio)
-    _validate_cron(payload.cron_expression)
+    normalized_name = name.strip().lower()
+    if any(a.name.strip().lower() == normalized_name for a in user_alerts):
+        raise HTTPException(
+            status_code=409, 
+            detail="Ya existe una alerta con ese nombre para este usuario"
+        )
 
-    # Validar integridad de catálogo para categorías
-    validate_alert_categories_integrity(payload.categories)
 
-    # Máximo 1 categoría por alerta
-    if len(payload.categories) > 1:
+def _validate_categories(categories: list) -> None:
+    """Valida la integridad, cantidad y duplicados en las categorías de la alerta."""
+    validate_alert_categories_integrity(categories)
+
+    if len(categories) > 1:
         raise HTTPException(status_code=400, detail="Solo se permite una categoría por alerta")
 
-    # No categories duplicadas
-    seen_codes = set()
-    for cat in payload.categories:
-        if cat.code in seen_codes:
-            raise HTTPException(status_code=400, detail="Categorías duplicadas en la alerta")
-        seen_codes.add(cat.code)
+    # Comprobación de duplicados eficiente sin bucles anidados
+    seen_codes = {cat.code for cat in categories}
+    if len(seen_codes) < len(categories):
+        raise HTTPException(status_code=400, detail="Categorías duplicadas en la alerta")
 
-    # Nombre único por usuario
-    normalized_name = payload.name.strip().lower()
 
-    if any(
-        a.user_id == user_id and a.name.strip().lower() == normalized_name
-        for a in alerts_store.values()
-    ):
-        raise HTTPException(status_code=409, detail="Ya existe una alerta con ese nombre para este usuario")
+def _clean_and_validate_raw_descriptors(raw_descriptors: list) -> list:
+    """Limpia cadenas vacías y lanza una excepción si detecta duplicados reales."""
+    # Filtrar y normalizar en un solo paso plano
+    cleaned = [d.strip().lower() for d in raw_descriptors if d.strip().lower()]
+    
+    # Si al quitar duplicados con set() la longitud disminuye, es que había duplicados
+    if len(set(cleaned)) < len(cleaned):
+        raise HTTPException(status_code=422, detail="Descriptors con valores duplicados")
+        
+    return cleaned
 
+
+def _enrich_with_synonyms(cleaned_desc: list, data: dict, alert_name: str) -> list:
+    """Inserta sinónimos de IA si no se alcanza el mínimo de 3 descriptores."""
+    if len(cleaned_desc) >= 3:
+        return cleaned_desc
+
+    # Determinar palabra base y categoría de contexto de forma segura
+    base_keyword = cleaned_desc[0] if cleaned_desc else alert_name
+    cats = data.get("categories", [])
+    categoria = cats[0]["label"] if cats else "General"
+
+    sinonimos = obtener_sinonimos_ia(base_keyword, categoria)
+    seen = set(cleaned_desc)
+
+    # Agregar únicamente sinónimos válidos y no registrados previamente
+    for s in sinonimos:
+        s_norm = s.strip().lower()
+        if s_norm and s_norm not in seen:
+            seen.add(s_norm)
+            cleaned_desc.append(s_norm)
+
+    # Garantizar el mínimo absoluto de 3 elementos usando la palabra base
+    base_norm = base_keyword.strip().lower()
+    while len(cleaned_desc) < 3:
+        cleaned_desc.append(base_norm)
+
+    return cleaned_desc
+
+
+def _process_and_expand_descriptors(data: dict, alert_name: str) -> None:
+    """Limpia, valida duplicados y expande mediante IA los descriptores de la alerta."""
+    raw_descriptors = data.get("descriptors", [])
+
+    # 1. Limpieza inicial y validación estricta de duplicados
+    cleaned_desc = _clean_and_validate_raw_descriptors(raw_descriptors)
+
+    # 2. Generación automática de sinónimos e igualación de mínimos (si aplica)
+    final_descriptors = _enrich_with_synonyms(cleaned_desc, data, alert_name)
+
+    # 3. Reducir al máximo de 10 permitido
+    data["descriptors"] = final_descriptors[:10]
+
+
+def create_user_alert(
+    user_id: int,
+    payload: AlertCreate,
+    current_user: UserInDB = Depends(get_current_user),
+) -> Alert:
+    """Crea una nueva alerta para un usuario tras validar reglas de negocio."""
+    require_gestor(current_user)  # Solo gestor_newsradar y admin pueden crear alertas
+    ensure_user_exists(user_id)
+
+    # Validaciones de negocio externas
+    _validate_user_limits_and_name(user_id, payload.name)
+    _validate_cron(payload.cron_expression)
+    _validate_categories(payload.categories)
+
+    # Preparación y procesamiento de datos
     data = payload.model_dump()
+    _process_and_expand_descriptors(data, payload.name)
 
-    if "descriptors" in data:
-        seen = set()
-        for d in data["descriptors"]:
-            d_norm = d.strip().lower()
-            if d_norm in seen:
-                raise HTTPException(status_code=422, detail="Descriptors con valores duplicados")
-            if d_norm:
-                seen.add(d_norm)
-            data["descriptors"] = [d.strip().lower() for d in data["descriptors"] if d.strip().lower()]
-
-    # Generar automáticamente sinónimos si hay menos de 3
-    if len(data["descriptors"]) < 3:
-
-        base_keyword = (
-            data["descriptors"][0]
-            if data["descriptors"]
-            else data["name"]
-        )
-
-        categoria = (
-            data["categories"][0]["label"]
-            if data["categories"]
-            else "General"
-        )
-
-        sinonimos = obtener_sinonimos_ia(base_keyword, categoria)
-
-        # eliminar duplicados, partir de los descriptors ya limpios del usuario
-        final_descriptors = list(data["descriptors"])
-        for s in sinonimos:
-            s = s.lower().strip()
-            if s and s not in final_descriptors:
-                final_descriptors.append(s)
-
-        # limitar entre 3 y 10
-        # garantizar mínimo 3
-        while len(final_descriptors) < 3:
-            final_descriptors.append(base_keyword)
-
-        # máximo 10
-        data["descriptors"] = final_descriptors[:10]
-
+    # Persistencia de la alerta
     alert_id = next_id("alerts")
-
     data["name"] = payload.name.strip()
+    
     alert = Alert(
         id=alert_id,
         user_id=user_id,
         **data
     )
     alerts_store[alert_id] = alert
-    background_tasks.add_task(_run_rss_processing, alert_id)
     return alert
-
 
 @app.get(
     f"{API_PREFIX}/users/{{user_id}}/alerts/{{alert_id}}",
     response_model=Alert,
     tags=["alerts"],
+    responses={404: {"description": "Alerta no encontrada para el usuario"}},
 )
-def get_user_alert(user_id: int, alert_id: int, _: UserInDB = Depends(get_current_user)) -> Alert:
+def get_user_alert(API_PREFIX: str, user_id: int, alert_id: int, _: UserInDB = Depends(get_current_user)) -> Alert:
     return ensure_alert_for_user(user_id, alert_id)
 
 
@@ -1275,8 +1426,15 @@ def get_user_alert(user_id: int, alert_id: int, _: UserInDB = Depends(get_curren
     f"{API_PREFIX}/users/{{user_id}}/alerts/{{alert_id}}",
     response_model=Alert,
     tags=["alerts"],
+    responses={
+        400: {"description": "cron_expression inválida o categoría incorrecta"},
+        403: {"description": "No tienes permisos para gestionar alertas"},
+        404: {"description": "Alerta no encontrada para el usuario"},
+        409: {"description": "Ya existe una alerta con ese nombre"},
+    },
 )
 def update_user_alert(
+    API_PREFIX: str,
     user_id: int,
     alert_id: int,
     payload: AlertUpdate,
@@ -1317,8 +1475,13 @@ def update_user_alert(
     response_model=None,
     response_class=Response,
     tags=["alerts"],
+    responses={
+        403: {"description": "No tienes permisos para gestionar alertas"},
+        404: {"description": "Alerta no encontrada para el usuario"},
+    },
 )
 def delete_user_alert(
+    API_PREFIX: str,
     user_id: int,
     alert_id: int,
     current_user: UserInDB = Depends(get_current_user),
@@ -1354,16 +1517,11 @@ def _run_rss_processing(alert_id: int, noticias_globales: Optional[List[dict]] =
 
     print(f"   [Alertas] Comprobando coincidencias para: '{alert.name}'...", flush=True)
 
-    if alert.rss_channels_ids:
-        ids_set = set(map(str, alert.rss_channels_ids))
-        rss_urls = [
-            str(ch.url) for ch in rss_channels_store.values()
-            if str(ch.id) in ids_set
-        ]
-    elif alert.information_sources_ids:
+    if alert.information_sources_ids:
+        # Filtramos los canales RSS para usar solo los de las fuentes seleccionadas por el usuario
         ids_set = set(map(str, alert.information_sources_ids))
         rss_urls = [
-            str(ch.url) for ch in rss_channels_store.values()
+            str(ch.url) for ch in rss_channels_store.values() 
             if str(ch.information_source_id) in ids_set
         ]
     else:
@@ -1372,39 +1530,16 @@ def _run_rss_processing(alert_id: int, noticias_globales: Optional[List[dict]] =
     descriptors = alert.descriptors if alert.descriptors else [alert.name]
     categoria = alert.categories[0].label if alert.categories else "General"
 
-    if alert.rss_channels_ids:
-        # Canales explícitos: devolver TODAS las noticias sin filtro por keywords
-        if noticias_globales is not None:
-            # Usar noticias ya cargadas, filtradas por URL de origen
-            noticias = [
-                {**n, "categoria": categoria}
-                for n in noticias_globales
-                if n.get("source_url") in set(rss_urls)
-            ]
-        else:
-            # Fetch fresco desde los canales específicos
-            noticias = procesar_todas_las_fuentes_general(rss_urls or None)
-            noticias = [{**n, "categoria": categoria} for n in noticias]
-        terminos = descriptors if isinstance(descriptors, list) else [descriptors]
-    else:
-        noticias, terminos = procesar_rss_y_clasificar(
-            descriptors,
-            categoria,
-            fuentes=rss_urls or None,
-            noticias_pre_cargadas=noticias_globales
-        )
+    noticias, terminos = procesar_rss_y_clasificar(
+        descriptors,
+        categoria,
+        fuentes=rss_urls or None,
+        noticias_pre_cargadas=noticias_globales
+    )
 
     # Filtramos noticias que esta alerta específica NO haya notificado todavía
-    # Comprobamos coincidencia de palabras clave si no se seleccionaron canales explícitos
-    nuevas_detectadas = []
-    for n in noticias:
-        link = n.get("link")
-        if link not in alertas_notificadas_links[alert_id]:
-            # Si la alerta tiene la palabra 'sintetica' y la noticia también, la aceptamos
-            # (Esto ayuda si la clasificación automática falla en el mock)
-            content = (n.get("titulo", "") + " " + n.get("resumen", "")).lower()
-            if any(desc.lower() in content for desc in descriptors):
-                nuevas_detectadas.append(n)
+    # aunque ya existan en la base de datos global
+    nuevas_detectadas = [n for n in noticias if n.get("link") not in alertas_notificadas_links[alert_id]]
     
     # Persistimos todas en la base de datos (guardar_noticias ya gestiona duplicados internamente)
     guardar_noticias(noticias)
@@ -1415,7 +1550,7 @@ def _run_rss_processing(alert_id: int, noticias_globales: Optional[List[dict]] =
             id=notification_id,
             alert_id=alert_id,
             timestamp=datetime.now(timezone.utc),
-            metrics=[Metric(name="noticias_encontradas", value=float(len(nuevas_detectadas)))],
+            metrics=[Metric(name="total", value=float(len(nuevas_detectadas)))],
             read=False
         )
         notifications_store[notification_id] = notification
@@ -1424,14 +1559,14 @@ def _run_rss_processing(alert_id: int, noticias_globales: Optional[List[dict]] =
         for n in nuevas_detectadas:
             alertas_notificadas_links[alert_id].add(n.get("link"))
 
-        print(f"--- NOTIFICACIÓN DETECTADA: {len(nuevas_detectadas)} noticias ---", flush=True)
+        print("--- NOTIFICACIÓN NEWSRADAR ---", flush=True)
         # Disparar envío de email
         send_news_alert_email(user.email, alert.name, nuevas_detectadas)
         
         print(f"Alerta: {alert.name}", flush=True)
         print(f"Noticias nuevas enviadas por email: {len(nuevas_detectadas)}", flush=True)
         print(f"Términos utilizados: {terminos}", flush=True)
-        print(f"-----------------------------", flush=True)
+        print("-----------------------------", flush=True)
 
 
 @app.post(
@@ -1439,8 +1574,10 @@ def _run_rss_processing(alert_id: int, noticias_globales: Optional[List[dict]] =
     response_model=dict,
     status_code=202,
     tags=["alerts"],
+    responses={404: {"description": "Alerta no encontrada para el usuario"}},
 )
 def trigger_rss_processing(
+    API_PREFIX: str,
     user_id: int,
     alert_id: int,
     background_tasks: BackgroundTasks,
@@ -1459,8 +1596,10 @@ def trigger_rss_processing(
     f"{API_PREFIX}/users/{{user_id}}/alerts/{{alert_id}}/notifications",
     response_model=List[Notification],
     tags=["notifications"],
+    responses={404: {"description": "Alerta no encontrada para el usuario"}},
 )
 def list_alert_notifications(
+    API_PREFIX: str,
     user_id: int,
     alert_id: int,
     _: UserInDB = Depends(get_current_user),
@@ -1474,8 +1613,10 @@ def list_alert_notifications(
     response_model=Notification,
     status_code=201,
     tags=["notifications"],
+    responses={404: {"description": "Alerta no encontrada para el usuario"}},
 )
 def create_alert_notification(
+    API_PREFIX: str,
     user_id: int,
     alert_id: int,
     payload: NotificationCreate,
@@ -1492,8 +1633,10 @@ def create_alert_notification(
     f"{API_PREFIX}/users/{{user_id}}/alerts/{{alert_id}}/notifications/{{notification_id}}",
     response_model=Notification,
     tags=["notifications"],
+    responses={404: {"description": "Alerta o notificación no encontrada"}},
 )
 def get_alert_notification(
+    API_PREFIX: str,
     user_id: int,
     alert_id: int,
     notification_id: int,
@@ -1507,8 +1650,10 @@ def get_alert_notification(
     f"{API_PREFIX}/users/{{user_id}}/alerts/{{alert_id}}/notifications/{{notification_id}}",
     response_model=Notification,
     tags=["notifications"],
+    responses={404: {"description": "Alerta o notificación no encontrada"}},
 )
 def update_alert_notification(
+    API_PREFIX: str,
     user_id: int,
     alert_id: int,
     notification_id: int,
@@ -1528,8 +1673,10 @@ def update_alert_notification(
     response_model=None,
     response_class=Response,
     tags=["notifications"],
+    responses={404: {"description": "Alerta o notificación no encontrada"}},
 )
 def delete_alert_notification(
+    API_PREFIX: str,
     user_id: int,
     alert_id: int,
     notification_id: int,
@@ -1545,12 +1692,21 @@ def delete_alert_notification(
 # ---------------------------------------------------------------------------
 
 @app.get(f"{API_PREFIX}/categories", response_model=List[Category], tags=["categories"])
-def list_categories(_: UserInDB = Depends(get_current_user)) -> List[Category]:
+def list_categories(API_PREFIX: str, _: UserInDB = Depends(get_current_user)) -> List[Category]:
     return list(categories_store.values())
 
 
-@app.post(f"{API_PREFIX}/categories", response_model=Category, status_code=201, tags=["categories"])
-def create_category(payload: CategoryCreate, _: UserInDB = Depends(get_current_user)) -> Category:
+@app.post(
+    f"{API_PREFIX}/categories",
+    response_model=Category,
+    status_code=201,
+    tags=["categories"],
+    responses={
+        400: {"description": "Nombre no pertenece al catálogo IPTC"},
+        409: {"description": "Ya existe una categoría con ese nombre"},
+    },
+)
+def create_category(API_PREFIX: str, payload: CategoryCreate, _: UserInDB = Depends(get_current_user)) -> Category:
     name_stripped = payload.name.strip()
     name_norm = name_stripped.lower()
     iptc_code = IPTC_NAME_TO_CODE.get(name_norm)
@@ -1564,19 +1720,29 @@ def create_category(payload: CategoryCreate, _: UserInDB = Depends(get_current_u
     return category
 
 
-@app.get(f"{API_PREFIX}/categories/{{category_id}}", response_model=Category, tags=["categories"])
-def get_category(category_id: int, _: UserInDB = Depends(get_current_user)) -> Category:
+@app.get(
+    f"{API_PREFIX}/categories/{{category_id}}",
+    response_model=Category,
+    tags=["categories"],
+    responses={404: {"description": "Categoría no encontrada"}},
+)
+def get_category(API_PREFIX: str, category_id: int, _: UserInDB = Depends(get_current_user)) -> Category:
     category = categories_store.get(category_id)
     if not category:
-        raise HTTPException(status_code=404, detail="Categoría no encontrada")
+        raise HTTPException(status_code=404, detail=Definiciones.NO_CATEGORIA)
     return category
 
 
-@app.put(f"{API_PREFIX}/categories/{{category_id}}", response_model=Category, tags=["categories"])
-def update_category(category_id: int, payload: CategoryUpdate, _: UserInDB = Depends(get_current_user)) -> Category:
+@app.put(
+    f"{API_PREFIX}/categories/{{category_id}}",
+    response_model=Category,
+    tags=["categories"],
+    responses={404: {"description": "Categoría no encontrada"}},
+)
+def update_category(API_PREFIX: str, category_id: int, payload: CategoryUpdate, _: UserInDB = Depends(get_current_user)) -> Category:
     category = categories_store.get(category_id)
     if not category:
-        raise HTTPException(status_code=404, detail="Categoría no encontrada")
+        raise HTTPException(status_code=404, detail=Definiciones.NO_CATEGORIA)
     updated = category.model_copy(update=payload.model_dump(exclude_unset=True))
     categories_store[category_id] = updated
     return updated
@@ -1588,11 +1754,12 @@ def update_category(category_id: int, payload: CategoryUpdate, _: UserInDB = Dep
     response_model=None,
     response_class=Response,
     tags=["categories"],
+    responses={404: {"description": "Categoría no encontrada"}},
 )
-def delete_category(category_id: int, _: UserInDB = Depends(get_current_user)) -> None:
+def delete_category(API_PREFIX: str, category_id: int, _: UserInDB = Depends(get_current_user)) -> None:
     global _last_seed_cat_delete_time
     if category_id not in categories_store:
-        raise HTTPException(status_code=404, detail="Categoría no encontrada")
+        raise HTTPException(status_code=404, detail=Definiciones.NO_CATEGORIA)
 
     _iptc_ids = {int(code) for code, _ in IPTC_CATALOG}
     if category_id in _iptc_ids:
@@ -1610,7 +1777,7 @@ def delete_category(category_id: int, _: UserInDB = Depends(get_current_user)) -
     response_model=List[InformationSource],
     tags=["information-sources"],
 )
-def list_information_sources(_: UserInDB = Depends(get_current_user)) -> List[InformationSource]:
+def list_information_sources(API_PREFIX: str, _: UserInDB = Depends(get_current_user)) -> List[InformationSource]:
     return list(information_sources_store.values())
 
 
@@ -1619,14 +1786,20 @@ def list_information_sources(_: UserInDB = Depends(get_current_user)) -> List[In
     response_model=InformationSource,
     status_code=201,
     tags=["information-sources"],
+    responses={
+        400: {"description": "URL no accesible o no es un feed RSS válido"},
+        404: {"description": "Categoría no encontrada"},
+        409: {"description": "Ya existe una fuente con ese nombre o URL"},
+    },
 )
 def create_information_source(
+    API_PREFIX: str,
     payload: InformationSourceCreate,
     _: UserInDB = Depends(get_current_user),
 ) -> InformationSource:
     display_url = str(payload.url)  
-    internal_url = display_url.replace("127.0.0.1", "host.docker.internal") \
-                              .replace("localhost", "host.docker.internal")
+    internal_url = display_url.replace("127.0.0.1", Definiciones.HOST_DOCKER_INTERNAL) \
+                              .replace("localhost", Definiciones.HOST_DOCKER_INTERNAL)
 
     validate_url_accessibility(internal_url)
 
@@ -1635,8 +1808,8 @@ def create_information_source(
     for src in information_sources_store.values():
         if str(src.name).strip().lower() == name_norm:
             raise HTTPException(status_code=409, detail="Ya existe una fuente con ese nombre")
-        src_internal = str(src.url).replace("127.0.0.1", "host.docker.internal") \
-                                   .replace("localhost", "host.docker.internal").rstrip("/").lower()
+        src_internal = str(src.url).replace("127.0.0.1", Definiciones.HOST_DOCKER_INTERNAL) \
+                                   .replace("localhost", Definiciones.HOST_DOCKER_INTERNAL).rstrip("/").lower()
         if src_internal == internal_url_norm:
             raise HTTPException(status_code=409, detail="Ya existe una fuente con esa URL")
 
@@ -1658,7 +1831,7 @@ def create_information_source(
             )
 
     if not cat_id:
-        cat_id = list(categories_store.keys())[0] if categories_store else 1
+        cat_id = next(iter(categories_store), 1)
 
     ensure_category_exists(cat_id)
 
@@ -1683,11 +1856,12 @@ def create_information_source(
     f"{API_PREFIX}/information-sources/{{source_id}}",
     response_model=InformationSource,
     tags=["information-sources"],
+    responses={404: {"description": "Fuente de información no encontrada"}},
 )
-def get_information_source(source_id: int, _: UserInDB = Depends(get_current_user)) -> InformationSource:
+def get_information_source(API_PREFIX: str, source_id: int, _: UserInDB = Depends(get_current_user)) -> InformationSource:
     source = information_sources_store.get(source_id)
     if not source:
-        raise HTTPException(status_code=404, detail="Fuente de información no encontrada")
+        raise HTTPException(status_code=404, detail= Definiciones.NO_ENCONTRADO)
     return source
 
 
@@ -1695,15 +1869,21 @@ def get_information_source(source_id: int, _: UserInDB = Depends(get_current_use
     f"{API_PREFIX}/information-sources/{{source_id}}",
     response_model=InformationSource,
     tags=["information-sources"],
+    responses={
+        400: {"description": "URL no accesible"},
+        404: {"description": "Fuente de información no encontrada"},
+        409: {"description": "Ya existe una fuente con ese nombre o URL"},
+    },
 )
 def update_information_source(
+    API_PREFIX: str,
     source_id: int,
     payload: InformationSourceUpdate,
     _: UserInDB = Depends(get_current_user),
 ) -> InformationSource:
     source = information_sources_store.get(source_id)
     if not source:
-        raise HTTPException(status_code=404, detail="Fuente de información no encontrada")
+        raise HTTPException(status_code=404, detail=Definiciones.NO_FUENTE)
     data = payload.model_dump(exclude_unset=True)
     if "name" in data:
         name_norm = str(data["name"]).strip().lower()
@@ -1733,10 +1913,11 @@ def update_information_source(
     response_model=None,
     response_class=Response,
     tags=["information-sources"],
+    responses={404: {"description": "Fuente de información no encontrada"}},
 )
-def delete_information_source(source_id: int, _: UserInDB = Depends(get_current_user)) -> None:
+def delete_information_source(API_PREFIX: str, source_id: int, _: UserInDB = Depends(get_current_user)) -> None:
     if source_id not in information_sources_store:
-        raise HTTPException(status_code=404, detail="Fuente de información no encontrada")
+        raise HTTPException(status_code=404, detail=Definiciones.NO_FUENTE)
 
     channel_ids = [
         channel.id
@@ -1758,7 +1939,7 @@ def delete_information_source(source_id: int, _: UserInDB = Depends(get_current_
     response_model=List[RSSChannel],
     tags=["rss-channels"],
 )
-def list_all_channels(_: UserInDB = Depends(get_current_user)) -> List[RSSChannel]:
+def list_all_channels(API_PREFIX: str, _: UserInDB = Depends(get_current_user)) -> List[RSSChannel]:
     """Endpoint optimizado para obtener todos los canales de una vez."""
     return list(rss_channels_store.values())
 
@@ -1767,8 +1948,9 @@ def list_all_channels(_: UserInDB = Depends(get_current_user)) -> List[RSSChanne
     f"{API_PREFIX}/information-sources/{{source_id}}/rss-channels",
     response_model=List[RSSChannel],
     tags=["rss-channels"],
+    responses={404: {"description": "Fuente de información no encontrada"}},
 )
-def list_source_channels(source_id: int, _: UserInDB = Depends(get_current_user)) -> List[RSSChannel]:
+def list_source_channels(API_PREFIX: str, source_id: int, _: UserInDB = Depends(get_current_user)) -> List[RSSChannel]:
     ensure_information_source_exists(source_id)
     return [
         channel
@@ -1782,8 +1964,14 @@ def list_source_channels(source_id: int, _: UserInDB = Depends(get_current_user)
     response_model=RSSChannel,
     status_code=201,
     tags=["rss-channels"],
+    responses={
+        400: {"description": "URL no es un feed RSS/XML válido o accesible"},
+        404: {"description": "Fuente de información o categoría no encontrada"},
+        409: {"description": "Ya existe un canal RSS con esa URL para esta fuente"},
+    },
 )
 def create_source_channel(
+    API_PREFIX: str,
     source_id: int,
     payload: RSSChannelCreate,
     _: UserInDB = Depends(get_current_user),
@@ -1813,8 +2001,10 @@ def create_source_channel(
     f"{API_PREFIX}/information-sources/{{source_id}}/rss-channels/{{channel_id}}",
     response_model=RSSChannel,
     tags=["rss-channels"],
+    responses={404: {"description": "Fuente de información o canal RSS no encontrado"}},
 )
 def get_source_channel(
+    API_PREFIX: str,
     source_id: int,
     channel_id: int,
     _: UserInDB = Depends(get_current_user),
@@ -1827,8 +2017,13 @@ def get_source_channel(
     f"{API_PREFIX}/information-sources/{{source_id}}/rss-channels/{{channel_id}}",
     response_model=RSSChannel,
     tags=["rss-channels"],
+    responses={
+        400: {"description": "URL no es un feed RSS válido"},
+        404: {"description": "Fuente de información, canal RSS o categoría no encontrada"},
+    },
 )
 def update_source_channel(
+    API_PREFIX: str,
     source_id: int,
     channel_id: int,
     payload: RSSChannelUpdate,
@@ -1854,8 +2049,10 @@ def update_source_channel(
     response_model=None,
     response_class=Response,
     tags=["rss-channels"],
+    responses={404: {"description": "Fuente de información o canal RSS no encontrado"}},
 )
 def delete_source_channel(
+    API_PREFIX: str,
     source_id: int,
     channel_id: int,
     _: UserInDB = Depends(get_current_user),
@@ -1871,6 +2068,7 @@ def delete_source_channel(
 
 @app.get(f"{API_PREFIX}/noticias", response_model=List[Noticia], tags=["noticias"])
 def get_noticias(
+    API_PREFIX: str,
     q: str = "",
     categoria: str = "",
     _: UserInDB = Depends(get_current_user),
@@ -1893,31 +2091,41 @@ def get_noticias(
 # ---------------------------------------------------------------------------
 
 @app.get(f"{API_PREFIX}/stats", response_model=List[Stats], tags=["stats"])
-def list_stats(_: UserInDB = Depends(get_current_user)) -> List[Stats]:
+def list_stats(API_PREFIX: str, _: UserInDB = Depends(get_current_user)) -> List[Stats]:
     return list(stats_store.values())
 
 
 @app.post(f"{API_PREFIX}/stats", response_model=Stats, status_code=201, tags=["stats"])
-def create_stats(payload: StatsCreate, _: UserInDB = Depends(get_current_user)) -> Stats:
+def create_stats(API_PREFIX: str, payload: StatsCreate, _: UserInDB = Depends(get_current_user)) -> Stats:
     stats_id = next_id("stats")
     stats = Stats(id=stats_id, **payload.model_dump())
     stats_store[stats_id] = stats
     return stats
 
 
-@app.get(f"{API_PREFIX}/stats/{{stats_id}}", response_model=Stats, tags=["stats"])
-def get_stats(stats_id: int, _: UserInDB = Depends(get_current_user)) -> Stats:
+@app.get(
+    f"{API_PREFIX}/stats/{{stats_id}}",
+    response_model=Stats,
+    tags=["stats"],
+    responses={404: {"description": "Stats no encontrados"}},
+)
+def get_stats(API_PREFIX: str, stats_id: int, _: UserInDB = Depends(get_current_user)) -> Stats:
     stats = stats_store.get(stats_id)
     if not stats:
-        raise HTTPException(status_code=404, detail="Stats no encontrados")
+        raise HTTPException(status_code=404, detail=Definiciones.STATS_NO_ENCONTRADOS)
     return stats
 
 
-@app.put(f"{API_PREFIX}/stats/{{stats_id}}", response_model=Stats, tags=["stats"])
-def update_stats(stats_id: int, payload: StatsUpdate, _: UserInDB = Depends(get_current_user)) -> Stats:
+@app.put(
+    f"{API_PREFIX}/stats/{{stats_id}}",
+    response_model=Stats,
+    tags=["stats"],
+    responses={404: {"description": "Stats no encontrados"}},
+)
+def update_stats(API_PREFIX: str, stats_id: int, payload: StatsUpdate, _: UserInDB = Depends(get_current_user)) -> Stats:
     stats = stats_store.get(stats_id)
     if not stats:
-        raise HTTPException(status_code=404, detail="Stats no encontrados")
+        raise HTTPException(status_code=404, detail=Definiciones.STATS_NO_ENCONTRADOS)
 
     updated = stats.model_copy(update=payload.model_dump(exclude_unset=True))
     stats_store[stats_id] = updated
@@ -1930,10 +2138,11 @@ def update_stats(stats_id: int, payload: StatsUpdate, _: UserInDB = Depends(get_
     response_model=None,
     response_class=Response,
     tags=["stats"],
+    responses={404: {"description": "Stats no encontrados"}},
 )
-def delete_stats(stats_id: int, _: UserInDB = Depends(get_current_user)) -> None:
+def delete_stats(API_PREFIX: str, stats_id: int, _: UserInDB = Depends(get_current_user)) -> None:
     if stats_id not in stats_store:
-        raise HTTPException(status_code=404, detail="Stats no encontrados")
+        raise HTTPException(status_code=404, detail=Definiciones.STATS_NO_ENCONTRADOS)
     stats_store.pop(stats_id, None)
 
 # ---------------------------------------------------------------------------
@@ -1956,6 +2165,7 @@ class SinonymosResponse(BaseModel):
     summary="Genera sinónimos/términos relacionados con una palabra clave usando IA",
 )
 def generar_sinonimos(
+    API_PREFIX: str,
     payload: SinonymosRequest,
     _: UserInDB = Depends(get_current_user),
 ) -> SinonymosResponse:
