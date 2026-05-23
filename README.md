@@ -1,60 +1,85 @@
-# devops_uc3m
+# NewsRadar - Plataforma Inteligente de Noticias
 
+## Arquitectura del Proyecto
+El sistema está compuesto por los siguientes módulos:
+
+*   **Backend (FastAPI):** API REST que gestiona la lógica de negocio, autenticación, usuarios, alertas y persistencia.
+*   **Frontend:** Interfaz web intuitiva para que los usuarios gestionen sus alertas y visualicen noticias y estadísticas.
+*   **Worker:** Procesador en segundo plano encargado de la lectura periódica de feeds RSS y la ejecución de reglas de filtrado.
+*   **Almacenamiento:** Gestión de datos mediante SQLite (persistente en volumen) y soporte para indexación avanzada con Elasticsearch.
+
+
+---
+
+## Guía de Inicio Rápido con Docker
+
+La forma recomendada de ejecutar NewsRadar es utilizando Docker Compose para garantizar un entorno idéntico al de producción.
+
+### Instalación de dependencias
+
+```bash
 pip install mkdocs mkdocs-material
 pip install requests
 
-python -m mkdocs serve
-
-cd backend
+cd .\backend\app\
 pip install -r requirements.txt
+```
 
+### Levantar el sistema completo
 
-# 1. ejecutar PRIMERO el backend
-cd backend
-python -m uvicorn main:app --reload
+```bash
+# Construir imágenes y levantar servicios en segundo plano
+docker compose up --build -d
+```
 
-# comandos docker
-docker compose down --volumes # Detiene y elimina los contenedores y volúmenes (incluida la DB)
-docker compose up --build  # Reconstruye las imágenes y levanta los servicios en segundo plano
+### Detener el sistema
+```bash
+# Detener contenedores
+docker compose down
 
-# acceder al html con el htpps del comando
+# Detener y eliminar volúmenes (limpia la base de datos)
+docker compose down --volumes
+```
 
+### Ver logs de ejecución
+```bash
+docker compose logs -f backend
+```
 
-INSTALAR DOCKER DESKPOT https://docs.docker.com/desktop/setup/install/windows-install/
-lanzar DOCKER en CMD!!! --> docker compose up --build
+---
 
+## Desarrollo Local
 
-# POR QUE HEMOS COGIDO SQLite????
-Hemos seleccionado SQLite como motor de gestión de datos. A diferencia de las listas en memoria, SQLite ofrece persistencia real de los datos. Lo hemos elegido frente a MongoDB o ElasticSearch porque no requiere un servidor externo (es un archivo ligero dentro del contenedor), lo que garantiza la portabilidad del proyecto en Docker y minimiza el consumo de recursos, manteniendo la compatibilidad total con el estándar SQL
+Si prefieres ejecutar el backend sin Docker para desarrollo rápido:
 
+1. Accede a la carpeta del backend: `cd backend`
+2. Crea un entorno virtual e instala dependencias:
+   ```bash
+   python -m venv .venv
+   source .venv/bin/activate  # En Windows: .venv\Scripts\activate
+   pip install -r requirements.txt
+   ```
+3. Lanza el servidor con recarga automática:
+   ```bash
+   python -m uvicorn app.main:app --reload --port 8000
+   ```
 
+---
 
-## EJEMPLOS DE ALERTAS
+## Pruebas (Tests)
 
+### Pruebas Unitarias (UTs)
+Para ejecutar los tests unitarios del backend:
+```bash
+pip install fastapi uvicorn "pydantic[email]" pytest pytest-cov httpx requests anyio
+python -m pytest tests/ -v
+```
 
-1. El Test de "Éxito Seguro" (Política/Actualidad)
-Nombre de la alerta: Seguimiento Nacional
+---
 
-Palabra clave (Descriptor): España
-
-Categoría: Política
-
-Resultado esperado: Te saldrán muchísimas noticias porque es la palabra más común en los RSS de RTVE y El País. Verás cómo se llena el Dashboard de tarjetas.
-
-2. El Test de Tecnología (Muy visual)
-Nombre de la alerta: Radar Tecnológico
-
-Palabra clave (Descriptor): IA (o Google)
-
-Categoría: Ciencia y Tecnología
-
-Resultado esperado: Al ser un término corto y muy usado hoy en día, el motor de búsqueda (rss_engine.py) clasificará estas noticias bajo tu categoría elegida.
-
-3. El Test de Economía
-Nombre de la alerta: Monitor de Vivienda
-
-Palabra clave (Descriptor): Vivienda
-
-Categoría: Economía, negocios y finanzas
-
-Resultado esperado: Es un tema recurrente. Te servirá para demostrar que el sistema filtra por temas específicos.
+## Documentación
+El proyecto utiliza **MkDocs** para la documentación técnica:
+```bash
+pip install mkdocs mkdocs-material
+mkdocs serve
+```
