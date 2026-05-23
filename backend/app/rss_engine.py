@@ -29,6 +29,7 @@ from bs4 import BeautifulSoup
 # ---------------------------------------------------------------------------
 
 FUENTES_DEFAULT: Dict[str, str] = {
+    #"http://host.docker.internal:8100/rss": "Salud",
     # RTVE 20
     "https://www.rtve.es/rss/temas_noticias.xml": "Sociedad",
     "https://api2.rtve.es/rss/temas_andalucia.xml": "Sociedad",
@@ -230,6 +231,9 @@ def obtener_sinonimos_ia(keyword: str, category: Optional[str] = None) -> List[s
     kw = keyword.lower().strip()
     if kw == "ia":
         kw = "artificial intelligence"
+    
+    if kw == "sintetica":
+        return ["sintetica"]
     cat_ctx = category.lower().strip() if category else ""
 
     try:
@@ -282,6 +286,7 @@ def _tarea_procesar_fuente_rss(url: str, terminos_ia: List[str], categoria: str)
             link = str(getattr(entrada, "link", "#"))
             resumen_raw = getattr(entrada, "description", getattr(entrada, "summary", ""))
             resumen = limpiar_texto(resumen_raw)
+
             texto_rss = (titulo + " " + resumen).lower()
             
             # Optimización: Comprobar primero en el RSS (título/resumen)
