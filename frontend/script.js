@@ -137,9 +137,15 @@ async function register() {
     const nombre = document.getElementById("register-nombre").value.trim();
     const apellidos = document.getElementById("register-apellidos").value.trim();
     const org = document.getElementById("register-org").value.trim();
+    const phone = (document.getElementById("register-phone") && document.getElementById("register-phone").value.trim()) || "";
 
     if (!user || !pass || !email || !nombre) {
         mostrarError("Completa los campos obligatorios (ID usuario, nombre, email, contraseña)");
+        return;
+    }
+
+    if (phone && !/^\d{9}$/.test(phone)) {
+        mostrarError("El teléfono debe tener 9 dígitos numéricos");
         return;
     }
 
@@ -153,7 +159,8 @@ async function register() {
                 first_name: user,
                 last_name: `${nombre} ${apellidos}`,
                 organization: org,
-                role_ids: [2]
+                role_ids: [2],
+                phone: phone || undefined
             })
         });
         
@@ -165,6 +172,7 @@ async function register() {
             document.getElementById("register-nombre").value = "";
             document.getElementById("register-apellidos").value = "";
             document.getElementById("register-org").value = "";
+            const phoneEl = document.getElementById("register-phone"); if (phoneEl) phoneEl.value = "";
             const errorEl = document.getElementById("auth-error");
             if (errorEl) errorEl.classList.add("hidden");
         } else {

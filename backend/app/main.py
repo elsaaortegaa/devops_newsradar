@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from typing import Dict, List, Optional, Tuple
+import re
 from uuid import uuid4
 
 import requests
@@ -98,6 +99,9 @@ class UserBase(BaseModel):
     last_name: str = Field(..., min_length=1, max_length=120)
     organization: str = Field(..., min_length=1, max_length=180)
     role_ids: List[int] = Field(default_factory=list)
+    phone: Optional[str] = Field(
+        None, min_length=9, max_length=9, pattern=r"^\d{9}$"
+    )
 
 
 class UserCreate(UserBase):
@@ -555,6 +559,7 @@ def sanitize_user(user: UserInDB) -> User:
         last_name=user.last_name,
         organization=user.organization,
         role_ids=user.role_ids,
+        phone=user.phone if hasattr(user, "phone") else None,
     )
 
 
@@ -854,7 +859,15 @@ def register(payload: UserCreate, background_tasks: BackgroundTasks) -> User:
 
     user_id = next_id("users")
     user_data = payload.model_dump()
-
+    phone = user_data.get("phone")
+    if phone is not None and phone != "":
+        phone_str = str(phone)
+        if not re.fullmatch(r"\d{9}", phone_str):
+            raise HTTPException(
+                status_code=422, detail="El número de teléfono debe tener 9 dígitos"
+            )
+        user_data["phone"] = phone_str
+    
     if not user_data.get("role_ids"):
         gestor_role = next(
             (r for r in roles_store.values() if r.name == "gestor"), None
