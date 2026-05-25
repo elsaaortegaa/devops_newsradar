@@ -23,6 +23,8 @@ const CATEGORY_COLORS = {
     'SOCIEDAD': 'text-pink-400',
     'CLIMA Y TIEMPO': 'text-sky-500',
 };
+// Añadimos color para la nueva categoría 'Sucesos'
+CATEGORY_COLORS['SUCESOS'] = 'text-amber-600';
 
 // Cache global para resolver nombres de categorías por ID
 let CATEGORIES_CACHE = {};

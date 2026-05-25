@@ -175,6 +175,7 @@ IPTC_CATALOG: List[Tuple[str, str]] = [
     ("12000000", "Religión y culto"),
     ("07000000", "Salud"),
     ("14000000", "Sociedad"),
+    ("11110000", "Sucesos"),
 ]
 IPTC_NAME_TO_CODE: Dict[str, str] = {
     name.strip().lower(): code for code, name in IPTC_CATALOG
