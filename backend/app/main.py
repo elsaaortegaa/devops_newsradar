@@ -1860,13 +1860,8 @@ def create_information_source(
 
     validate_url_accessibility(internal_url)
 
-    name_norm = str(payload.name).strip().lower()
     internal_url_norm = internal_url.rstrip("/").lower()
     for src in information_sources_store.values():
-        if str(src.name).strip().lower() == name_norm:
-            raise HTTPException(
-                status_code=409, detail="Ya existe una fuente con ese nombre"
-            )
         src_internal = (
             str(src.url)
             .replace("127.0.0.1", "host.docker.internal")
@@ -1876,7 +1871,7 @@ def create_information_source(
         )
         if src_internal == internal_url_norm:
             raise HTTPException(
-                status_code=409, detail="Ya existe una fuente con esa URL"
+                status_code=409, detail="Ya existe una fuente con ese nombre o URL"
             )
 
     source_id = next_id("information_sources")
@@ -1907,7 +1902,24 @@ def create_information_source(
 
     ensure_category_exists(cat_id)
 
-    source = InformationSource(id=source_id, name=payload.name, url=internal_url)
+    # Antes de crear la fuente, comprobamos el límite de canales por NOMBRE de medio
+    media_name = payload.name if payload.name else (domain.upper() if domain else internal_url)
+    media_name_norm = str(media_name).strip().lower()
+    existing_channels_count = 0
+    for ch in rss_channels_store.values():
+        src = information_sources_store.get(ch.information_source_id)
+        if not src:
+            continue
+        if str(src.name).strip().lower() == media_name_norm:
+            existing_channels_count += 1
+    # Al crear la nueva fuente también se añade un canal, por eso comparamos >=5
+    if existing_channels_count >= 5:
+        raise HTTPException(
+            status_code=400,
+            detail="Límite de 5 canales RSS por medio alcanzado; elimina uno antes de añadir otro",
+        )
+
+    source = InformationSource(id=source_id, name=payload.name, url=internal_url, category_id=cat_id)
     information_sources_store[source_id] = source
 
     channel_id = next_id("rss_channels")
@@ -1960,7 +1972,7 @@ def update_information_source(
             for s in information_sources_store.values()
         ):
             raise HTTPException(
-                status_code=409, detail="Ya existe una fuente con ese nombre"
+                status_code=409, detail="Ya existe una fuente con ese nombre o URL"
             )
     if "url" in data:
         url_norm = str(data["url"]).rstrip("/").lower()
@@ -1970,7 +1982,7 @@ def update_information_source(
             for s in information_sources_store.values()
         ):
             raise HTTPException(
-                status_code=409, detail="Ya existe una fuente con esa URL"
+                status_code=409, detail="Ya existe una fuente con ese nombre o URL"
             )
 
     cat_id = data.pop("category_id", None)
@@ -2066,6 +2078,25 @@ def create_source_channel(
 
     # Validar que la URL sea un RSS accesible
     validate_url_accessibility(str(payload.url), check_rss=True)
+
+    # Límite: máximo 5 canales RSS por información source (medio)
+    # Contar canales por NOMBRE de medio (normalizado) en todas las fuentes
+    source_obj = information_sources_store.get(source_id)
+    media_name_norm = (
+        str(source_obj.name).strip().lower() if source_obj else ""
+    )
+    existing_channels_count = 0
+    for ch in rss_channels_store.values():
+        src = information_sources_store.get(ch.information_source_id)
+        if not src:
+            continue
+        if str(src.name).strip().lower() == media_name_norm:
+            existing_channels_count += 1
+    if existing_channels_count >= 5:
+        raise HTTPException(
+            status_code=400,
+            detail="Límite de 5 canales RSS por medio alcanzado; elimina uno antes de añadir otro",
+        )
 
     url_norm = str(payload.url).rstrip("/").lower()
     for ch in rss_channels_store.values():
