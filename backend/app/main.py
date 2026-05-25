@@ -1331,10 +1331,10 @@ def create_user_alert(
 
     # Máximo 20 alertas por usuario (Objetivo 1 del enunciado)
     user_alerts = [a for a in alerts_store.values() if a.user_id == user_id]
-    if len(user_alerts) >= 20:
+    if len(user_alerts) >= 2:
         raise HTTPException(
-            status_code=409,
-            detail="Se ha alcanzado el límite máximo de 20 alertas por usuario",
+            status_code=403,
+            detail="Se ha alcanzado el límite máximo de 2 alertas por usuario",
         )
 
     # Validar cron_expression (5 campos separados por espacio)
